@@ -10,6 +10,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -43,16 +44,25 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     if (jwtService.isTokenValid(token)
         && SecurityContextHolder.getContext().getAuthentication() == null) {
-      String username = jwtService.extractUsername(token);
-      UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-
-      var authToken =
-          new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-      authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-
-      SecurityContextHolder.getContext().setAuthentication(authToken);
+      authenticate(jwtService.extractUsername(token), request);
     }
 
     filterChain.doFilter(request, response);
+  }
+
+  private void authenticate(String username, HttpServletRequest request) {
+    UserDetails userDetails;
+    try {
+      userDetails = userDetailsService.loadUserByUsername(username);
+    } catch (UsernameNotFoundException e) {
+      // The token outlived its user: leave the request anonymous, so it ends in a 401.
+      return;
+    }
+
+    var authToken =
+        new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+
+    SecurityContextHolder.getContext().setAuthentication(authToken);
   }
 }

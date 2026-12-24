@@ -1,6 +1,7 @@
 package com.amuryllis.teamflow_backend.config;
 
 import com.amuryllis.teamflow_backend.auth.JwtAuthFilter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -36,7 +37,10 @@ public class SecurityConfig {
             exceptions -> exceptions.authenticationEntryPoint(
                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
         .authorizeHttpRequests(
-            auth -> auth.requestMatchers(HttpMethod.POST, "/api/auth/login")
+            // The error page runs without the token: protected, every 400 or 404 became a 401.
+            auth -> auth.dispatcherTypeMatchers(DispatcherType.ERROR)
+                .permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/login")
                 .permitAll()
                 .requestMatchers(HttpMethod.GET, "/actuator/health")
                 .permitAll()
