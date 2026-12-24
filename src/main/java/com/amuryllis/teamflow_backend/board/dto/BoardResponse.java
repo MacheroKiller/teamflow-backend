@@ -6,7 +6,10 @@ import com.amuryllis.teamflow_backend.story.dto.StoryResponse;
 import com.amuryllis.teamflow_backend.user.dto.UserResponse;
 import java.util.List;
 
-/** Stories come in the order of their column. `sprint` is null when none is active. */
+/**
+ * The board or the backlog of a project, with its stories in order. `sprint` is the active one in
+ * both, or null.
+ */
 public record BoardResponse(
     ProjectResponse project,
     SprintResponse sprint,

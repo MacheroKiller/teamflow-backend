@@ -8,9 +8,12 @@ import jakarta.persistence.*;
 import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
 import lombok.Getter;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
+// Only the changed columns are written: an edit must not undo a move made meanwhile.
+@DynamicUpdate
 @Entity
 @Table(name = "stories")
 @Getter
@@ -80,6 +83,18 @@ public class Story {
   public void placeAt(Sprint sprint, int position) {
     this.sprint = sprint;
     this.position = position;
+  }
+
+  public void edit(String title, String description, AppUser assignee) {
+    this.title = title;
+    this.description = description;
+    assignTo(assignee);
+  }
+
+  /** It leaves every list, but its row stays. */
+  public void archive() {
+    this.archivedAt = OffsetDateTime.now();
+    this.updatedAt = this.archivedAt;
   }
 
   public void assignTo(AppUser user) {

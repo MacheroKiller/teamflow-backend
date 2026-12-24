@@ -8,11 +8,13 @@ import com.amuryllis.teamflow_backend.sprint.Sprint;
 import com.amuryllis.teamflow_backend.sprint.SprintRepository;
 import com.amuryllis.teamflow_backend.sprint.dto.SprintResponse;
 import com.amuryllis.teamflow_backend.sprint.enums.SprintStatus;
+import com.amuryllis.teamflow_backend.story.Story;
 import com.amuryllis.teamflow_backend.story.StoryRepository;
 import com.amuryllis.teamflow_backend.story.dto.StoryResponse;
 import com.amuryllis.teamflow_backend.user.dto.UserResponse;
 import com.amuryllis.teamflow_backend.workspace.WorkspaceMemberRepository;
 import java.util.List;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,18 +39,25 @@ public class BoardService {
 
   @Transactional(readOnly = true)
   public BoardResponse get(Long projectId) {
+    return response(
+        projectId,
+        sprint -> sprint == null ? List.of() : storyRepository.findBoard(sprint.getId()));
+  }
+
+  @Transactional(readOnly = true)
+  public BoardResponse getBacklog(Long projectId) {
+    return response(projectId, sprint -> storyRepository.findBacklog(projectId));
+  }
+
+  private BoardResponse response(Long projectId, Function<Sprint, List<Story>> stories) {
     Project project = projectService.get(projectId);
     Sprint sprint =
         sprintRepository.findByProjectIdAndStatus(projectId, SprintStatus.ACTIVE).orElse(null);
-    List<StoryResponse> stories =
-        sprint == null
-            ? List.of()
-            : storyRepository.findBoard(sprint.getId()).stream().map(StoryResponse::from).toList();
 
     return new BoardResponse(
         ProjectResponse.from(project),
         sprint == null ? null : SprintResponse.from(sprint),
-        stories,
+        stories.apply(sprint).stream().map(StoryResponse::from).toList(),
         memberRepository.findUsers(project.getWorkspace().getId()).stream()
             .map(UserResponse::from)
             .toList());

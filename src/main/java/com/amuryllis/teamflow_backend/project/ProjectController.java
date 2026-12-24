@@ -33,6 +33,11 @@ public class ProjectController {
     return boardService.get(id);
   }
 
+  @GetMapping("/{id}/backlog")
+  public BoardResponse backlog(@PathVariable Long id) {
+    return boardService.getBacklog(id);
+  }
+
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public ProjectResponse create(@Valid @RequestBody ProjectRequest request) {

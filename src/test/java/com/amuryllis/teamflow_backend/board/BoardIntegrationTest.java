@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.amuryllis.teamflow_backend.auth.JwtService;
 import com.amuryllis.teamflow_backend.board.dto.BoardResponse;
 import com.amuryllis.teamflow_backend.project.dto.ProjectResponse;
+import com.amuryllis.teamflow_backend.story.StoryRepository;
+import com.amuryllis.teamflow_backend.story.dto.StoryDetailResponse;
 import com.amuryllis.teamflow_backend.story.dto.StoryResponse;
 import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
 import com.amuryllis.teamflow_backend.user.AppUser;
@@ -45,6 +47,7 @@ class BoardIntegrationTest {
   @Autowired private WorkspaceRepository workspaceRepository;
   @Autowired private WorkspaceMemberRepository memberRepository;
   @Autowired private AppUserRepository appUserRepository;
+  @Autowired private StoryRepository storyRepository;
 
   private AppUser user;
   private Long workspaceId;
@@ -183,6 +186,96 @@ class BoardIntegrationTest {
     assertThat(order(StoryStatus.TODO)).isEmpty();
   }
 
+  @Test
+  void place_movesBetweenTheBacklogAndTheSprint_atTheEnd() {
+    StoryResponse a = create("A", sprintId);
+    StoryResponse b = create("B", null);
+    move(a, StoryStatus.IN_PROGRESS, null);
+
+    StoryResponse moved = place(a, null, StoryStatus.IN_PROGRESS);
+    assertThat(moved.sprintId()).isNull();
+    assertThat(moved.status()).as("nothing in the backlog is started").isEqualTo(StoryStatus.TODO);
+    assertThat(backlog()).containsExactly("B", "A");
+    assertThat(board().stories()).isEmpty();
+
+    place(b, sprintId, StoryStatus.DONE);
+    place(a, sprintId, null);
+    assertThat(backlog()).isEmpty();
+    assertThat(order(StoryStatus.DONE)).containsExactly("B");
+    assertThat(order(StoryStatus.TODO)).containsExactly("A");
+  }
+
+  @Test
+  void backlog_canBeReordered_andStartingAStoryBringsItToTheSprint() {
+    StoryResponse a = create("A", null);
+    StoryResponse b = create("B", null);
+    move(b, StoryStatus.TODO, null);
+    assertThat(backlog()).containsExactly("B", "A");
+
+    updateStatus(a, StoryStatus.IN_PROGRESS);
+    assertThat(backlog()).containsExactly("B");
+    assertThat(order(StoryStatus.IN_PROGRESS)).containsExactly("A");
+  }
+
+  @Test
+  void detail_bringsTheSprintAndTheMembers() {
+    StoryResponse story = create("A", null);
+    var detail = detail(story, 200);
+    assertThat(detail.story().title()).isEqualTo("A");
+    assertThat(detail.project().id()).isEqualTo(projectId);
+    assertThat(detail.sprint().id()).isEqualTo(sprintId);
+    assertThat(detail.members()).extracting(UserResponse::id).containsExactly(user.getId());
+  }
+
+  @Test
+  void edit_withAnOldVersion_isRejected_andChangesNothing() {
+    StoryResponse story = create("A", sprintId);
+    StoryResponse first = edit(story.id(), story.version(), "First", 200);
+    assertThat(first.version()).isGreaterThan(story.version());
+
+    edit(story.id(), story.version(), "Second", 409);
+    assertThat(detail(story, 200).story().title()).isEqualTo("First");
+    edit(story.id(), first.version(), "Second", 200);
+    edit(story.id(), first.version(), " ", 400);
+  }
+
+  @Test
+  void simultaneousEdits_letOnlyOneWin() {
+    StoryResponse story = create("A", sprintId);
+    List<Integer> results =
+        IntStream.range(0, 8)
+            .mapToObj(i -> CompletableFuture.supplyAsync(() -> editStatus(story, "Edit " + i)))
+            .toList()
+            .stream()
+            .map(CompletableFuture::join)
+            .toList();
+    assertThat(results).containsOnly(200, 409).containsOnlyOnce(200);
+  }
+
+  /** Moving is not an edit: it neither rejects the text of others nor gets lost. */
+  @Test
+  void movingAStory_doesNotConflictWithEditingIt() {
+    StoryResponse story = create("A", sprintId);
+    move(story, StoryStatus.DONE, null);
+    edit(story.id(), story.version(), "B", 200);
+    assertThat(order(StoryStatus.DONE)).containsExactly("B");
+  }
+
+  @Test
+  void archivedStory_leavesEveryList_butKeepsItsRow() {
+    StoryResponse a = create("A", sprintId);
+    StoryResponse b = create("B", null);
+    for (StoryResponse story : List.of(a, b)) {
+      call(HttpMethod.POST, "/api/stories/" + story.id() + "/archive", null, 204, Void.class);
+      detail(story, 404);
+      edit(story.id(), story.version(), "Late", 404);
+      assertThat(storyRepository.findById(story.id()).orElseThrow().getArchivedAt()).isNotNull();
+    }
+    assertThat(board().stories()).isEmpty();
+    assertThat(backlog()).isEmpty();
+    assertThat(create("C", sprintId).ref()).as("numbers are not reused").isEqualTo(3);
+  }
+
   private AppUser member(Workspace workspace) {
     AppUser member = appUserRepository.save(new AppUser("user-" + UUID.randomUUID(), "x"));
     memberRepository.save(new WorkspaceMember(workspace, member, WorkspaceRole.OWNER));
@@ -217,6 +310,50 @@ class BoardIntegrationTest {
         .formatted(projectId, sprint, assignee);
   }
 
+  private List<String> backlog() {
+    String uri = "/api/projects/" + projectId + "/backlog";
+    return call(HttpMethod.GET, uri, null, 200, BoardResponse.class).stories().stream()
+        .map(StoryResponse::title)
+        .toList();
+  }
+
+  private StoryDetailResponse detail(StoryResponse story, int status) {
+    return call(
+        HttpMethod.GET, "/api/stories/" + story.id(), null, status, StoryDetailResponse.class);
+  }
+
+  private StoryResponse place(StoryResponse story, Long sprint, StoryStatus status) {
+    String body =
+        "{\"sprintId\":%s,\"status\":%s}"
+            .formatted(sprint, status == null ? null : "\"" + status + "\"");
+    return call(
+        HttpMethod.PATCH, "/api/stories/" + story.id() + "/place", body, 200, StoryResponse.class);
+  }
+
+  private StoryResponse edit(Long id, long version, String title, int status) {
+    return call(
+        HttpMethod.PUT, "/api/stories/" + id, editBody(version, title), status,
+        StoryResponse.class);
+  }
+
+  private int editStatus(StoryResponse story, String title) {
+    return client
+        .put()
+        .uri("/api/stories/" + story.id())
+        .header("Authorization", "Bearer " + jwtService.generateToken(user.getUsername()))
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(editBody(story.version(), title))
+        .exchange()
+        .expectBody(String.class)
+        .returnResult()
+        .getStatus()
+        .value();
+  }
+
+  private static String editBody(long version, String title) {
+    return "{\"version\":%d,\"title\":\"%s\"}".formatted(version, title);
+  }
+
   private StoryResponse move(StoryResponse story, StoryStatus status, Long afterId) {
     String body = "{\"status\":\"%s\",\"afterId\":%s}".formatted(status, afterId);
     return call(
@@ -236,10 +373,10 @@ class BoardIntegrationTest {
             .uri(uri)
             .header("Authorization", "Bearer " + jwtService.generateToken(user.getUsername()));
     if (body != null) request.contentType(MediaType.APPLICATION_JSON).body(body);
-    return request
-        .exchange()
-        .expectStatus()
-        .isEqualTo(status)
+    var response = request.exchange().expectStatus().isEqualTo(status);
+    // An error brings a message, not the type.
+    if (status >= 400) return null;
+    return response
         .expectBody(type)
         .returnResult()
         .getResponseBody();

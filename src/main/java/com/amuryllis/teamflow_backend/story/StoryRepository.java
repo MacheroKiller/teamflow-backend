@@ -1,5 +1,6 @@
 package com.amuryllis.teamflow_backend.story;
 
+import com.amuryllis.teamflow_backend.sprint.Sprint;
 import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -27,6 +28,14 @@ public interface StoryRepository extends JpaRepository<Story, Long> {
       """)
   List<Story> findBoard(Long sprintId);
 
+  @Query(
+      """
+      select s from Story s
+      where s.project.id = :projectId and s.sprint is null and s.archivedAt is null
+      order by s.position, s.id
+      """)
+  List<Story> findBacklog(Long projectId);
+
   /** The ids of a column in order. Without a sprint, the ones of the backlog. */
   @Query(
       """
@@ -42,15 +51,19 @@ public interface StoryRepository extends JpaRepository<Story, Long> {
   void setPosition(Long id, int position);
 
   @Modifying
-  @Query("update Story s set s.status = :status, s.updatedAt = :now where s.id = :id")
-  void setStatus(Long id, StoryStatus status, OffsetDateTime now);
+  @Query(
+      """
+      update Story s set s.sprint = :sprint, s.status = :status, s.updatedAt = :now
+      where s.id = :id
+      """)
+  void setPlace(Long id, Sprint sprint, StoryStatus status, OffsetDateTime now);
 
-  /** Empty both when it does not exist and when the user is not a member. */
+  /** Empty when it does not exist, when it is archived and when the user is not a member. */
   @Query(
       """
       select s from Story s
       join WorkspaceMember m on m.workspace = s.project.workspace
-      where s.id = :id and m.user.username = :username
+      where s.id = :id and s.archivedAt is null and m.user.username = :username
       """)
   Optional<Story> findForMember(Long id, String username);
 }

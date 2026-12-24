@@ -1,7 +1,10 @@
 package com.amuryllis.teamflow_backend.story;
 
 import com.amuryllis.teamflow_backend.story.dto.StoryAssignRequest;
+import com.amuryllis.teamflow_backend.story.dto.StoryDetailResponse;
+import com.amuryllis.teamflow_backend.story.dto.StoryEditRequest;
 import com.amuryllis.teamflow_backend.story.dto.StoryMoveRequest;
+import com.amuryllis.teamflow_backend.story.dto.StoryPlaceRequest;
 import com.amuryllis.teamflow_backend.story.dto.StoryRequest;
 import com.amuryllis.teamflow_backend.story.dto.StoryResponse;
 import com.amuryllis.teamflow_backend.story.dto.StoryStatusUpdateRequest;
@@ -40,6 +43,27 @@ public class StoryController {
   @PatchMapping("/{id}/position")
   public StoryResponse move(@PathVariable Long id, @Valid @RequestBody StoryMoveRequest request) {
     return StoryResponse.from(storyService.move(id, request.status(), request.afterId()));
+  }
+
+  @GetMapping("/{id}")
+  public StoryDetailResponse detail(@PathVariable Long id) {
+    return storyService.detail(id);
+  }
+
+  @PutMapping("/{id}")
+  public StoryResponse edit(@PathVariable Long id, @Valid @RequestBody StoryEditRequest request) {
+    return StoryResponse.from(storyService.edit(id, request));
+  }
+
+  @PatchMapping("/{id}/place")
+  public StoryResponse place(@PathVariable Long id, @RequestBody StoryPlaceRequest request) {
+    return StoryResponse.from(storyService.place(id, request.sprintId(), request.status()));
+  }
+
+  @PostMapping("/{id}/archive")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void archive(@PathVariable Long id) {
+    storyService.archive(id);
   }
 
   @PatchMapping("/{id}/assignee")
