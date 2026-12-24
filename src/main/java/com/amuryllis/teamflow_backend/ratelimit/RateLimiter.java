@@ -44,6 +44,10 @@ public class RateLimiter {
     }
   }
 
+  static String tryAgainIn(long seconds) {
+    return "Try again in %d %s.".formatted(seconds, seconds == 1 ? "second" : "seconds");
+  }
+
   private static Bucket newBucket(int capacity, int perMinute) {
     return Bucket.builder()
         .addLimit(

@@ -50,7 +50,7 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
     errorWriter.write(
         response,
         HttpStatus.TOO_MANY_REQUESTS,
-        "Too many requests. Try again in %d seconds.".formatted(wait));
+        "Too many requests. " + RateLimiter.tryAgainIn(wait));
   }
 
   private long take(ApiAuthentication who) {

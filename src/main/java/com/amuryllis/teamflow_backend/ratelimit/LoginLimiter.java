@@ -35,7 +35,7 @@ public class LoginLimiter {
     long wait = rateLimiter.take(key, failures, perMinute);
     if (wait > 0) {
       throw new TooManyRequestsException(
-          "Too many failed logins. Try again in %d seconds.".formatted(wait), wait);
+          "Too many failed logins. " + RateLimiter.tryAgainIn(wait), wait);
     }
     return key;
   }
