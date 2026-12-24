@@ -6,12 +6,14 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface StoryRepository extends JpaRepository<Story, Long> {
+public interface StoryRepository
+    extends JpaRepository<Story, Long>, JpaSpecificationExecutor<Story> {
   @Query(
       """
       select s from Story s
@@ -57,6 +59,24 @@ public interface StoryRepository extends JpaRepository<Story, Long> {
       where s.id = :id
       """)
   void setPlace(Long id, Sprint sprint, StoryStatus status, OffsetDateTime now);
+
+  /** The stories of a sprint for its report. */
+  @Query(
+      """
+      select s from Story s left join fetch s.assignee
+      where s.sprint.id = :sprintId and s.archivedAt is null
+      order by s.position, s.id
+      """)
+  List<Story> findSprintWithAssignees(Long sprintId);
+
+  /** Also the archived ones. */
+  @Query(
+      """
+      select s from Story s
+      join WorkspaceMember m on m.workspace = s.project.workspace
+      where s.id = :id and m.user.username = :username
+      """)
+  Optional<Story> findAnyForMember(Long id, String username);
 
   /** Empty when it does not exist, when it is archived and when the user is not a member. */
   @Query(

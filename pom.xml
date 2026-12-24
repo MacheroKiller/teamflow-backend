@@ -105,6 +105,20 @@
     <scope>runtime</scope>
 </dependency>
 
+<!-- API reference. 3.1.x is the line built on Spring Boot 4.1 -->
+<dependency>
+    <groupId>org.springdoc</groupId>
+    <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+    <version>3.1.1</version>
+</dependency>
+
+<!-- Request limits, in memory -->
+<dependency>
+    <groupId>com.bucket4j</groupId>
+    <artifactId>bucket4j_jdk17-core</artifactId>
+    <version>8.23.0</version>
+</dependency>
+
 <!-- Prometheus (desde el día uno esta vez, no como afterthought) -->
 <dependency>
     <groupId>io.micrometer</groupId>

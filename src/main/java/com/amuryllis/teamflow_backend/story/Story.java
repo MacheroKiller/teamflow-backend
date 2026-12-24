@@ -97,6 +97,11 @@ public class Story {
     this.updatedAt = this.archivedAt;
   }
 
+  public void restore() {
+    this.archivedAt = null;
+    this.updatedAt = OffsetDateTime.now();
+  }
+
   public void assignTo(AppUser user) {
     this.assignee = user;
     this.updatedAt = OffsetDateTime.now();

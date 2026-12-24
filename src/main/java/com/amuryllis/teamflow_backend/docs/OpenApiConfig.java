@@ -1,0 +1,154 @@
+package com.amuryllis.teamflow_backend.docs;
+
+import com.amuryllis.teamflow_backend.error.ApiError;
+import io.swagger.v3.core.converter.ModelConverters;
+import io.swagger.v3.oas.models.Components;
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.PathItem;
+import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
+import io.swagger.v3.oas.models.servers.Server;
+import java.util.Comparator;
+import java.util.List;
+import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
+
+@Configuration
+public class OpenApiConfig {
+
+  private static final String BEARER = "token";
+  private static final String JSON = "application/json";
+  /** In the order that somebody new needs them. */
+  private static final List<String> TAGS =
+      List.of("Stories", "Sprints", "Projects", "Workspaces", "Tokens", "Session");
+
+  @Bean
+  OpenAPI openApi() {
+    return new OpenAPI()
+        .info(
+            new Info()
+                .title("TeamFlow API")
+                .version("v1")
+                .description(
+                    """
+                    Projects, sprints and stories of TeamFlow, for the web and for your programs.
+
+                    1. In the web, open the menu of your avatar, **API tokens**, and create one.
+                    2. Send it in every request: `Authorization: Bearer tf_pat_…`
+                    3. Press **Authorize** on this page to try the requests with your own data.
+
+                    A token reaches the workspaces of its owner and nothing else. Each one can make
+                    120 requests per minute; past that, the answer is 429 with `Retry-After`."""))
+        // Relative: behind the proxy, the address that the backend sees is not the public one.
+        .servers(List.of(new Server().url("/")))
+        .components(
+            new Components()
+                .addSecuritySchemes(
+                    BEARER,
+                    new SecurityScheme()
+                        .type(SecurityScheme.Type.HTTP)
+                        .scheme("bearer")
+                        .description("A personal token, or the one of a web session")))
+        .addSecurityItem(new SecurityRequirement().addList(BEARER));
+  }
+
+  /** Every operation can fail in the same ways: written once, not on each controller. */
+  @Bean
+  OpenApiCustomizer errors() {
+    return openApi -> {
+      ModelConverters.getInstance(true)
+          .read(ApiError.class)
+          .forEach(openApi.getComponents()::addSchemas);
+      openApi.getPaths().forEach(OpenApiConfig::addErrors);
+      openApi.setTags(
+          openApi.getTags().stream()
+              .sorted(Comparator.comparing(tag -> TAGS.indexOf(tag.getName())))
+              .toList());
+    };
+  }
+
+  private static void addErrors(String path, PathItem item) {
+    item.readOperationsMap()
+        .forEach(
+            (method, operation) -> {
+              boolean isLogin = path.endsWith("/login");
+              boolean isTokens = path.startsWith("/api/v1/tokens");
+              boolean isWrite = method != PathItem.HttpMethod.GET;
+              if (operation.getRequestBody() != null || operation.getParameters() != null) {
+                add(operation, 400, "A value is not valid", "Some values are not valid");
+              }
+              add(
+                  operation,
+                  401,
+                  "Not identified",
+                  isLogin
+                      ? "Wrong username or password"
+                      : "The token is missing, wrong, expired or revoked");
+              if (isTokens) {
+                add(
+                    operation,
+                    403,
+                    "Not allowed",
+                    "A personal token cannot manage tokens. Do it from the web.");
+              } else if (isWrite && !isLogin) {
+                add(operation, 403, "Not allowed", "This token can only read");
+              }
+              if (path.contains("{id}")) {
+                add(
+                    operation,
+                    404,
+                    "It does not exist, or it belongs to somebody else",
+                    notFoundExample(path));
+              }
+              if (method == PathItem.HttpMethod.PUT) {
+                add(
+                    operation,
+                    409,
+                    "Somebody else changed it first",
+                    "Somebody else changed it first. Read it again before saving.");
+              }
+              if (isTokens && method == PathItem.HttpMethod.POST) {
+                add(
+                    operation,
+                    409,
+                    "Too many tokens",
+                    "There can be 20 tokens at most. Revoke one first.");
+              }
+              add(
+                  operation,
+                  429,
+                  "Too many requests. `Retry-After` says how many seconds to wait",
+                  "Too many requests. Try again in 12 seconds.");
+            });
+  }
+
+  private static String notFoundExample(String path) {
+    return switch (path.split("/")[3]) {
+      case "tokens" -> "Token 7 does not exist";
+      case "workspaces" -> "Workspace 1 does not exist";
+      case "projects" -> "Project 1 does not exist";
+      case "sprints" -> "Sprint 14 does not exist";
+      default -> "Story 42 does not exist";
+    };
+  }
+
+  private static void add(Operation operation, int code, String description, String message) {
+    var body = new MediaType().schema(new Schema<>().$ref("#/components/schemas/ApiError"));
+    body.setExample(ApiError.of(HttpStatus.valueOf(code), message));
+    operation
+        .getResponses()
+        .addApiResponse(
+            String.valueOf(code),
+            new ApiResponse()
+                .description(description)
+                .content(new Content().addMediaType(JSON, body)));
+  }
+}
