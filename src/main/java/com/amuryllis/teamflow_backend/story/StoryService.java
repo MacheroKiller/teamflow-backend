@@ -1,6 +1,8 @@
 package com.amuryllis.teamflow_backend.story;
 
 import com.amuryllis.teamflow_backend.auth.CurrentUser;
+import com.amuryllis.teamflow_backend.error.NotFoundException;
+import com.amuryllis.teamflow_backend.page.PageQuery;
 import com.amuryllis.teamflow_backend.project.Project;
 import com.amuryllis.teamflow_backend.project.ProjectRepository;
 import com.amuryllis.teamflow_backend.project.ProjectService;
@@ -11,6 +13,7 @@ import com.amuryllis.teamflow_backend.sprint.dto.SprintResponse;
 import com.amuryllis.teamflow_backend.sprint.enums.SprintStatus;
 import com.amuryllis.teamflow_backend.story.dto.StoryDetailResponse;
 import com.amuryllis.teamflow_backend.story.dto.StoryEditRequest;
+import com.amuryllis.teamflow_backend.story.dto.StoryQuery;
 import com.amuryllis.teamflow_backend.story.dto.StoryRequest;
 import com.amuryllis.teamflow_backend.story.dto.StoryResponse;
 import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
@@ -21,9 +24,10 @@ import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.function.ToIntFunction;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +64,24 @@ public class StoryService {
   public List<Story> listByProject(Long projectId) {
     Project project = projectService.get(projectId);
     return storyRepository.findByProjectId(project.getId());
+  }
+
+  /** The newest first; of the archived ones, the last that was archived. */
+  @Transactional(readOnly = true)
+  public Page<Story> search(StoryQuery filters, PageQuery page) {
+    if (filters.projectId() != null) {
+      projectService.get(filters.projectId());
+    }
+    String username = currentUser.username();
+    Sort newest = Sort.by(Sort.Direction.DESC, "id");
+    Sort sort =
+        Boolean.TRUE.equals(filters.archived())
+            ? Sort.by(Sort.Direction.DESC, "archivedAt").and(newest)
+            : newest;
+    return storyRepository.findAll(
+        StorySpecifications.visibleTo(username)
+            .and(StorySpecifications.matching(filters, username)),
+        page.pageable(sort));
   }
 
   @Transactional
@@ -141,6 +163,25 @@ public class StoryService {
     get(storyId).archive();
   }
 
+  /** Back to the end of its column, or to the backlog if its sprint is over. */
+  @Transactional
+  public Story restore(Long storyId) {
+    Story story =
+        storyRepository
+            .findAnyForMember(storyId, currentUser.username())
+            .orElseThrow(() -> new NotFoundException("Story", storyId));
+    if (story.getArchivedAt() == null) {
+      return story;
+    }
+    story.restore();
+    storyRepository.saveAndFlush(story);
+
+    Sprint sprint = story.getSprint();
+    return sprint != null && sprint.getStatus() == SprintStatus.ACTIVE
+        ? place(story, sprint, story.getStatus(), List::size)
+        : place(story, null, StoryStatus.TODO, List::size);
+  }
+
   @Transactional
   public Story assign(Long storyId, Long assigneeId) {
     Story story = get(storyId);
@@ -186,18 +227,18 @@ public class StoryService {
   private AppUser member(Project project, Long userId) {
     return memberRepository
         .findMember(project.getWorkspace().getId(), userId)
-        .orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
+        .orElseThrow(() -> new NotFoundException("User", userId));
   }
 
   private Sprint sprint(Project project, Long sprintId) {
     return sprintRepository
         .findByIdAndProjectId(sprintId, project.getId())
-        .orElseThrow(() -> new NoSuchElementException("Sprint not found: " + sprintId));
+        .orElseThrow(() -> new NotFoundException("Sprint", sprintId));
   }
 
   private Story get(Long id) {
     return storyRepository
         .findForMember(id, currentUser.username())
-        .orElseThrow(() -> new NoSuchElementException("Story not found: " + id));
+        .orElseThrow(() -> new NotFoundException("Story", id));
   }
 }

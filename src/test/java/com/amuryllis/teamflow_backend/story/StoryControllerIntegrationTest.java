@@ -74,7 +74,7 @@ class StoryControllerIntegrationTest {
     this.authToken =
         restTestClient
             .post()
-            .uri("/api/auth/login")
+            .uri("/api/v1/auth/login")
             .contentType(MediaType.APPLICATION_JSON)
             .body(loginPayload)
             .exchange()
@@ -90,7 +90,7 @@ class StoryControllerIntegrationTest {
   void listingStories_withoutAuth_returns401() {
     restTestClient
         .get()
-        .uri("/api/stories?projectId=" + projectId)
+        .uri("/api/v1/stories?projectId=" + projectId)
         .exchange()
         .expectStatus()
         .isUnauthorized();
@@ -111,7 +111,7 @@ class StoryControllerIntegrationTest {
     var createResponse =
         restTestClient
             .post()
-            .uri("/api/stories")
+            .uri("/api/v1/stories")
             .header("Authorization", "Bearer " + authToken)
             .contentType(MediaType.APPLICATION_JSON)
             .body(createPayload)
@@ -132,7 +132,7 @@ class StoryControllerIntegrationTest {
 
     restTestClient
         .patch()
-        .uri("/api/stories/" + createResponse.id() + "/status")
+        .uri("/api/v1/stories/" + createResponse.id() + "/status")
         .header("Authorization", "Bearer " + authToken)
         .contentType(MediaType.APPLICATION_JSON)
         .body(updatePayload)

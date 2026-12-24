@@ -37,6 +37,6 @@ class JwtServiceTest {
 
     var service = new JwtService(PUBLIC_SECRET, 1, environment);
 
-    assertThat(service.isTokenValid(service.generateToken("alice"))).isTrue();
+    assertThat(service.usernameOf(service.generateToken("alice"))).contains("alice");
   }
 }

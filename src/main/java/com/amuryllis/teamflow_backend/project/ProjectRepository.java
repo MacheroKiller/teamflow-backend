@@ -1,8 +1,9 @@
 package com.amuryllis.teamflow_backend.project;
 
 import jakarta.persistence.LockModeType;
-import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -10,16 +11,15 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ProjectRepository extends JpaRepository<Project, Long> {
-  List<Project> findByWorkspaceId(Long workspaceId);
-
   @Query(
       """
       select p from Project p
       join WorkspaceMember m on m.workspace = p.workspace
       where m.user.username = :username
+        and (:workspaceId is null or p.workspace.id = :workspaceId)
       order by p.id
       """)
-  List<Project> findAllForMember(String username);
+  Page<Project> findAllForMember(String username, Long workspaceId, Pageable pageable);
 
   /** Whoever changes the order of a project's stories waits here for the previous change. */
   @Lock(LockModeType.PESSIMISTIC_WRITE)

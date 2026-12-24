@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.amuryllis.teamflow_backend.project.Project;
 import com.amuryllis.teamflow_backend.project.ProjectRepository;
+import com.amuryllis.teamflow_backend.sprint.Sprint;
+import com.amuryllis.teamflow_backend.sprint.SprintRepository;
+import com.amuryllis.teamflow_backend.sprint.enums.SprintStatus;
 import com.amuryllis.teamflow_backend.story.Story;
 import com.amuryllis.teamflow_backend.story.StoryRepository;
 import com.amuryllis.teamflow_backend.user.AppUser;
@@ -57,6 +60,7 @@ class AccessIntegrationTest {
   @Autowired private WorkspaceRepository workspaceRepository;
   @Autowired private WorkspaceMemberRepository memberRepository;
   @Autowired private ProjectRepository projectRepository;
+  @Autowired private SprintRepository sprintRepository;
   @Autowired private StoryRepository storyRepository;
   @Autowired private AppUserRepository appUserRepository;
   @Autowired private PasswordEncoder passwordEncoder;
@@ -64,9 +68,10 @@ class AccessIntegrationTest {
   private Owned alice;
   private Owned bob;
 
-  private record Owned(AppUser user, Workspace workspace, Project project, Story story) {}
+  private record Owned(
+      AppUser user, Workspace workspace, Project project, Sprint sprint, Story story) {}
 
-  /** `path` may contain {workspace}, {project} and {story}; `body` also {user}. */
+  /** `path` may contain {workspace}, {project}, {sprint} and {story}; `body` also {user}. */
   private record Call(HttpMethod method, String path, String body) {
     @Override
     public String toString() {
@@ -82,27 +87,31 @@ class AccessIntegrationTest {
 
   static Stream<Call> protectedCalls() {
     return Stream.of(
-        new Call(HttpMethod.GET, "/api/workspaces", null),
-        new Call(HttpMethod.POST, "/api/workspaces", "{\"name\":\"W\"}"),
-        new Call(HttpMethod.GET, "/api/workspaces/{workspace}", null),
-        new Call(HttpMethod.GET, "/api/projects?workspaceId={workspace}", null),
-        new Call(HttpMethod.POST, "/api/projects", "{\"workspaceId\":{workspace},\"name\":\"P\"}"),
-        new Call(HttpMethod.GET, "/api/projects/{project}/board", null),
-        new Call(HttpMethod.GET, "/api/projects/{project}/backlog", null),
-        new Call(HttpMethod.GET, "/api/stories/{story}", null),
-        new Call(HttpMethod.PUT, "/api/stories/{story}", "{\"version\":0,\"title\":\"S\"}"),
-        new Call(HttpMethod.PATCH, "/api/stories/{story}/place", "{\"sprintId\":null}"),
-        new Call(HttpMethod.POST, "/api/stories/{story}/archive", null),
-        new Call(HttpMethod.GET, "/api/stories?projectId={project}", null),
-        new Call(HttpMethod.POST, "/api/stories", "{\"projectId\":{project},\"title\":\"S\"}"),
-        new Call(HttpMethod.PATCH, "/api/stories/{story}/status", "{\"status\":\"DONE\"}"),
-        new Call(HttpMethod.PATCH, "/api/stories/{story}/position", "{\"status\":\"DONE\"}"),
-        new Call(HttpMethod.PATCH, "/api/stories/{story}/assignee", "{\"assigneeId\":{user}}"));
+        new Call(HttpMethod.GET, "/api/v1/workspaces", null),
+        new Call(HttpMethod.POST, "/api/v1/workspaces", "{\"name\":\"W\"}"),
+        new Call(HttpMethod.GET, "/api/v1/workspaces/{workspace}", null),
+        new Call(HttpMethod.GET, "/api/v1/projects?workspaceId={workspace}", null),
+        new Call(HttpMethod.POST, "/api/v1/projects", "{\"workspaceId\":{workspace},\"name\":\"P\"}"),
+        new Call(HttpMethod.GET, "/api/v1/projects/{project}", null),
+        new Call(HttpMethod.GET, "/api/v1/projects/{project}/sprints", null),
+        new Call(HttpMethod.GET, "/api/v1/sprints/{sprint}/report", null),
+        new Call(HttpMethod.POST, "/api/v1/stories/{story}/restore", null),
+        new Call(HttpMethod.GET, "/api/v1/projects/{project}/board", null),
+        new Call(HttpMethod.GET, "/api/v1/projects/{project}/backlog", null),
+        new Call(HttpMethod.GET, "/api/v1/stories/{story}", null),
+        new Call(HttpMethod.PUT, "/api/v1/stories/{story}", "{\"version\":0,\"title\":\"S\"}"),
+        new Call(HttpMethod.PATCH, "/api/v1/stories/{story}/place", "{\"sprintId\":null}"),
+        new Call(HttpMethod.POST, "/api/v1/stories/{story}/archive", null),
+        new Call(HttpMethod.GET, "/api/v1/stories?projectId={project}", null),
+        new Call(HttpMethod.POST, "/api/v1/stories", "{\"projectId\":{project},\"title\":\"S\"}"),
+        new Call(HttpMethod.PATCH, "/api/v1/stories/{story}/status", "{\"status\":\"DONE\"}"),
+        new Call(HttpMethod.PATCH, "/api/v1/stories/{story}/position", "{\"status\":\"DONE\"}"),
+        new Call(HttpMethod.PATCH, "/api/v1/stories/{story}/assignee", "{\"assigneeId\":{user}}"));
   }
 
   /** The calls that name a workspace, project or story. */
   static Stream<Call> ownedCalls() {
-    return protectedCalls().filter(call -> !call.path().equals("/api/workspaces"));
+    return protectedCalls().filter(call -> !call.path().equals("/api/v1/workspaces"));
   }
 
   @ParameterizedTest
@@ -159,12 +168,14 @@ class AccessIntegrationTest {
     assertThat(story.getStatus()).isEqualTo(bob.story().getStatus());
     assertThat(story.getAssignee()).isNull();
     assertThat(storyRepository.findByProjectId(bob.project().getId())).hasSize(1);
-    assertThat(projectRepository.findByWorkspaceId(bob.workspace().getId())).hasSize(1);
+    assertThat(projectRepository.findAll())
+        .filteredOn(project -> project.getWorkspace().getId().equals(bob.workspace().getId()))
+        .hasSize(1);
   }
 
   @Test
   void list_showsOnlyOwnWorkspaces() {
-    var body = exchange(new Call(HttpMethod.GET, "/api/workspaces", null), 0, 0, 0, 0,
+    var body = exchange(new Call(HttpMethod.GET, "/api/v1/workspaces", null), 0, 0, 0, 0,
         tokenOf(alice)).body();
 
     assertThat(body).contains(alice.workspace().getName());
@@ -174,7 +185,7 @@ class AccessIntegrationTest {
   @Test
   void onlyMembers_canBeAssigned() {
     var assign =
-        new Call(HttpMethod.PATCH, "/api/stories/{story}/assignee", "{\"assigneeId\":{user}}");
+        new Call(HttpMethod.PATCH, "/api/v1/stories/{story}/assignee", "{\"assigneeId\":{user}}");
     long story = alice.story().getId();
 
     assertThat(exchange(assign, 0, 0, story, bob.user().getId(), tokenOf(alice)).status())
@@ -191,8 +202,8 @@ class AccessIntegrationTest {
   @Test
   void createdWorkspace_isOpenToItsCreatorOnly() {
     String name = "New " + UUID.randomUUID();
-    var create = new Call(HttpMethod.POST, "/api/workspaces", "{\"name\":\"" + name + "\"}");
-    var list = new Call(HttpMethod.GET, "/api/workspaces", null);
+    var create = new Call(HttpMethod.POST, "/api/v1/workspaces", "{\"name\":\"" + name + "\"}");
+    var list = new Call(HttpMethod.GET, "/api/v1/workspaces", null);
 
     assertThat(status(create, alice, tokenOf(alice))).isEqualTo(201);
     assertThat(exchange(list, 0, 0, 0, 0, tokenOf(alice)).body()).contains(name);
@@ -203,17 +214,17 @@ class AccessIntegrationTest {
   void invalidRequests_withValidToken_areNot401() {
     List<Call> badRequests =
         List.of(
-            new Call(HttpMethod.POST, "/api/stories", "{\"projectId\":{project},\"title\":\"\"}"),
-            new Call(HttpMethod.POST, "/api/stories", "{"),
-            new Call(HttpMethod.PATCH, "/api/stories/{story}/status", "{\"status\":\"NOPE\"}"),
-            new Call(HttpMethod.GET, "/api/stories", null));
+            new Call(HttpMethod.POST, "/api/v1/stories", "{\"projectId\":{project},\"title\":\"\"}"),
+            new Call(HttpMethod.POST, "/api/v1/stories", "{"),
+            new Call(HttpMethod.PATCH, "/api/v1/stories/{story}/status", "{\"status\":\"NOPE\"}"),
+            new Call(HttpMethod.GET, "/api/v1/stories?projectId=abc", null));
 
     for (Call call : badRequests) {
       assertThat(status(call, alice, tokenOf(alice))).as(call.toString()).isEqualTo(400);
     }
-    assertThat(status(new Call(HttpMethod.GET, "/api/nope", null), alice, tokenOf(alice)))
+    assertThat(status(new Call(HttpMethod.GET, "/api/v1/nope", null), alice, tokenOf(alice)))
         .isEqualTo(404);
-    assertThat(status(new Call(HttpMethod.GET, "/api/nope", null), alice, null)).isEqualTo(401);
+    assertThat(status(new Call(HttpMethod.GET, "/api/v1/nope", null), alice, null)).isEqualTo(401);
   }
 
   @Test
@@ -232,8 +243,9 @@ class AccessIntegrationTest {
     Workspace workspace = workspaceRepository.save(new Workspace("Workspace of " + username));
     memberRepository.save(new WorkspaceMember(workspace, user, WorkspaceRole.OWNER));
     Project project = projectRepository.save(new Project(workspace, "Project"));
+    Sprint sprint = sprintRepository.save(new Sprint(project, "Sprint 1", SprintStatus.ACTIVE));
     Story story = storyRepository.save(new Story(project, "Story", null));
-    return new Owned(user, workspace, project, story);
+    return new Owned(user, workspace, project, sprint, story);
   }
 
   private String tokenOf(Owned owned) {
@@ -250,7 +262,7 @@ class AccessIntegrationTest {
 
   private int login(String username, String password) {
     String body = "{\"username\":\"%s\",\"password\":\"%s\"}".formatted(username, password);
-    return exchange(new Call(HttpMethod.POST, "/api/auth/login", body), 0, 0, 0, 0, null).status();
+    return exchange(new Call(HttpMethod.POST, "/api/v1/auth/login", body), 0, 0, 0, 0, null).status();
   }
 
   private int status(Call call, Owned target, String token) {
@@ -277,8 +289,17 @@ class AccessIntegrationTest {
     return new Result(result.getStatus().value(), body == null ? "" : body);
   }
 
-  private static String fill(String text, long workspace, long project, long story, long user) {
+  private long sprintOf(long project) {
+    return Stream.of(alice, bob)
+        .filter(owned -> owned.project().getId() == project)
+        .map(owned -> owned.sprint().getId())
+        .findFirst()
+        .orElse(MISSING_ID);
+  }
+
+  private String fill(String text, long workspace, long project, long story, long user) {
     return text.replace("{workspace}", String.valueOf(workspace))
+        .replace("{sprint}", String.valueOf(sprintOf(project)))
         .replace("{project}", String.valueOf(project))
         .replace("{story}", String.valueOf(story))
         .replace("{user}", String.valueOf(user));

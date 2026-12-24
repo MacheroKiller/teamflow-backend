@@ -1,11 +1,13 @@
 package com.amuryllis.teamflow_backend.auth;
 
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.Optional;
 import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
@@ -51,16 +53,13 @@ public class JwtService {
         .compact();
   }
 
-  public String extractUsername(String token) {
-    return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getSubject();
-  }
-
-  public boolean isTokenValid(String token) {
+  /** Empty when the token is not ours, was changed or has expired. */
+  public Optional<String> usernameOf(String token) {
     try {
-      Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
-      return true;
-    } catch (Exception e) {
-      return false;
+      return Optional.ofNullable(
+          Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getSubject());
+    } catch (JwtException | IllegalArgumentException e) {
+      return Optional.empty();
     }
   }
 }

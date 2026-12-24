@@ -1,7 +1,10 @@
 package com.amuryllis.teamflow_backend.story.dto;
 
 import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 
-/** The story goes right after `afterId`, or first when it is null. */
-public record StoryMoveRequest(@NotNull StoryStatus status, Long afterId) {}
+public record StoryMoveRequest(
+    @Schema(example = "IN_PROGRESS") @NotNull StoryStatus status,
+    @Schema(example = "41", description = "The story goes right after this one. Null: first")
+        Long afterId) {}

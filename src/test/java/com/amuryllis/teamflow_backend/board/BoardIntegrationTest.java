@@ -33,6 +33,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import tools.jackson.databind.JsonNode;
 
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -78,19 +79,19 @@ class BoardIntegrationTest {
   @Test
   void projects_withoutWorkspace_listsTheOnesOfTheUser() {
     assertThat(
-            call(HttpMethod.GET, "/api/projects", null, 200, ProjectResponse[].class))
-        .extracting(ProjectResponse::id)
+            call(HttpMethod.GET, "/api/v1/projects", null, 200, JsonNode.class).findValues("id"))
+        .extracting(JsonNode::asLong)
         .containsExactly(projectId);
   }
 
   @Test
   void me_returnsTheUserOfTheToken() {
-    assertThat(call(HttpMethod.GET, "/api/me", null, 200, UserResponse.class).id())
+    assertThat(call(HttpMethod.GET, "/api/v1/me", null, 200, UserResponse.class).id())
         .isEqualTo(user.getId());
   }
 
   @Test
-  void storiesWithoutSprint_stayOutOfTheBoard_butInThePublishedList() {
+  void storiesWithoutSprint_stayOutOfTheBoard_butInTheSearch() {
     StoryResponse backlog = create("Backlog", null);
     StoryResponse onBoard = create("Board", sprintId);
 
@@ -98,11 +99,11 @@ class BoardIntegrationTest {
     assertThat(
             call(
                 HttpMethod.GET,
-                "/api/stories?projectId=" + projectId,
+                "/api/v1/stories?projectId=" + projectId,
                 null,
                 200,
-                StoryResponse[].class))
-        .extracting(StoryResponse::id)
+                JsonNode.class).get("items").findValues("id"))
+        .extracting(JsonNode::asLong)
         .containsExactlyInAnyOrder(backlog.id(), onBoard.id());
   }
 
@@ -112,7 +113,7 @@ class BoardIntegrationTest {
     Long otherSprint =
         call(
                 HttpMethod.GET,
-                "/api/projects/" + createProject("Other") + "/board",
+                "/api/v1/projects/" + createProject("Other") + "/board",
                 null,
                 200,
                 BoardResponse.class)
@@ -120,12 +121,12 @@ class BoardIntegrationTest {
             .id();
 
     assertThat(
-            call(HttpMethod.POST, "/api/stories", body(sprintId, user.getId()), 201,
+            call(HttpMethod.POST, "/api/v1/stories", body(sprintId, user.getId()), 201,
                     StoryResponse.class)
                 .assigneeId())
         .isEqualTo(user.getId());
-    call(HttpMethod.POST, "/api/stories", body(sprintId, stranger.getId()), 404, Void.class);
-    call(HttpMethod.POST, "/api/stories", body(otherSprint, null), 404, Void.class);
+    call(HttpMethod.POST, "/api/v1/stories", body(sprintId, stranger.getId()), 404, Void.class);
+    call(HttpMethod.POST, "/api/v1/stories", body(otherSprint, null), 404, Void.class);
   }
 
   @Test
@@ -266,7 +267,7 @@ class BoardIntegrationTest {
     StoryResponse a = create("A", sprintId);
     StoryResponse b = create("B", null);
     for (StoryResponse story : List.of(a, b)) {
-      call(HttpMethod.POST, "/api/stories/" + story.id() + "/archive", null, 204, Void.class);
+      call(HttpMethod.POST, "/api/v1/stories/" + story.id() + "/archive", null, 204, Void.class);
       detail(story, 404);
       edit(story.id(), story.version(), "Late", 404);
       assertThat(storyRepository.findById(story.id()).orElseThrow().getArchivedAt()).isNotNull();
@@ -284,7 +285,7 @@ class BoardIntegrationTest {
 
   private BoardResponse board() {
     return call(
-        HttpMethod.GET, "/api/projects/" + projectId + "/board", null, 200, BoardResponse.class);
+        HttpMethod.GET, "/api/v1/projects/" + projectId + "/board", null, 200, BoardResponse.class);
   }
 
   private List<String> order(StoryStatus status) {
@@ -296,13 +297,13 @@ class BoardIntegrationTest {
 
   private Long createProject(String name) {
     String body = "{\"workspaceId\":%d,\"name\":\"%s\"}".formatted(workspaceId, name);
-    return call(HttpMethod.POST, "/api/projects", body, 201, ProjectResponse.class).id();
+    return call(HttpMethod.POST, "/api/v1/projects", body, 201, ProjectResponse.class).id();
   }
 
   private StoryResponse create(String title, Long sprint) {
     String body =
         "{\"projectId\":%d,\"title\":\"%s\",\"sprintId\":%s}".formatted(projectId, title, sprint);
-    return call(HttpMethod.POST, "/api/stories", body, 201, StoryResponse.class);
+    return call(HttpMethod.POST, "/api/v1/stories", body, 201, StoryResponse.class);
   }
 
   private String body(Long sprint, Long assignee) {
@@ -311,7 +312,7 @@ class BoardIntegrationTest {
   }
 
   private List<String> backlog() {
-    String uri = "/api/projects/" + projectId + "/backlog";
+    String uri = "/api/v1/projects/" + projectId + "/backlog";
     return call(HttpMethod.GET, uri, null, 200, BoardResponse.class).stories().stream()
         .map(StoryResponse::title)
         .toList();
@@ -319,7 +320,7 @@ class BoardIntegrationTest {
 
   private StoryDetailResponse detail(StoryResponse story, int status) {
     return call(
-        HttpMethod.GET, "/api/stories/" + story.id(), null, status, StoryDetailResponse.class);
+        HttpMethod.GET, "/api/v1/stories/" + story.id(), null, status, StoryDetailResponse.class);
   }
 
   private StoryResponse place(StoryResponse story, Long sprint, StoryStatus status) {
@@ -327,19 +328,19 @@ class BoardIntegrationTest {
         "{\"sprintId\":%s,\"status\":%s}"
             .formatted(sprint, status == null ? null : "\"" + status + "\"");
     return call(
-        HttpMethod.PATCH, "/api/stories/" + story.id() + "/place", body, 200, StoryResponse.class);
+        HttpMethod.PATCH, "/api/v1/stories/" + story.id() + "/place", body, 200, StoryResponse.class);
   }
 
   private StoryResponse edit(Long id, long version, String title, int status) {
     return call(
-        HttpMethod.PUT, "/api/stories/" + id, editBody(version, title), status,
+        HttpMethod.PUT, "/api/v1/stories/" + id, editBody(version, title), status,
         StoryResponse.class);
   }
 
   private int editStatus(StoryResponse story, String title) {
     return client
         .put()
-        .uri("/api/stories/" + story.id())
+        .uri("/api/v1/stories/" + story.id())
         .header("Authorization", "Bearer " + jwtService.generateToken(user.getUsername()))
         .contentType(MediaType.APPLICATION_JSON)
         .body(editBody(story.version(), title))
@@ -357,13 +358,13 @@ class BoardIntegrationTest {
   private StoryResponse move(StoryResponse story, StoryStatus status, Long afterId) {
     String body = "{\"status\":\"%s\",\"afterId\":%s}".formatted(status, afterId);
     return call(
-        HttpMethod.PATCH, "/api/stories/" + story.id() + "/position", body, 200,
+        HttpMethod.PATCH, "/api/v1/stories/" + story.id() + "/position", body, 200,
         StoryResponse.class);
   }
 
   private void updateStatus(StoryResponse story, StoryStatus status) {
     String body = "{\"status\":\"%s\"}".formatted(status);
-    call(HttpMethod.PATCH, "/api/stories/" + story.id() + "/status", body, 200, Void.class);
+    call(HttpMethod.PATCH, "/api/v1/stories/" + story.id() + "/status", body, 200, Void.class);
   }
 
   private <T> T call(HttpMethod method, String uri, String body, int status, Class<T> type) {
