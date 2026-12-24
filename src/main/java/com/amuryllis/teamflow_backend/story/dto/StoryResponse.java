@@ -12,7 +12,10 @@ public record StoryResponse(
     String description,
     StoryStatus status,
     OffsetDateTime createdAt,
-    OffsetDateTime updatedAt) {
+    OffsetDateTime updatedAt,
+    Integer ref,
+    Long sprintId,
+    long version) {
   public static StoryResponse from(Story story) {
     return new StoryResponse(
         story.getId(),
@@ -22,6 +25,9 @@ public record StoryResponse(
         story.getDescription(),
         story.getStatus(),
         story.getCreatedAt(),
-        story.getUpdatedAt());
+        story.getUpdatedAt(),
+        story.getRef(),
+        story.getSprint() != null ? story.getSprint().getId() : null,
+        story.getVersion());
   }
 }

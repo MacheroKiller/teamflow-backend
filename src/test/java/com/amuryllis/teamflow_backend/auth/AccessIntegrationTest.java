@@ -87,9 +87,11 @@ class AccessIntegrationTest {
         new Call(HttpMethod.GET, "/api/workspaces/{workspace}", null),
         new Call(HttpMethod.GET, "/api/projects?workspaceId={workspace}", null),
         new Call(HttpMethod.POST, "/api/projects", "{\"workspaceId\":{workspace},\"name\":\"P\"}"),
+        new Call(HttpMethod.GET, "/api/projects/{project}/board", null),
         new Call(HttpMethod.GET, "/api/stories?projectId={project}", null),
         new Call(HttpMethod.POST, "/api/stories", "{\"projectId\":{project},\"title\":\"S\"}"),
         new Call(HttpMethod.PATCH, "/api/stories/{story}/status", "{\"status\":\"DONE\"}"),
+        new Call(HttpMethod.PATCH, "/api/stories/{story}/position", "{\"status\":\"DONE\"}"),
         new Call(HttpMethod.PATCH, "/api/stories/{story}/assignee", "{\"assigneeId\":{user}}"));
   }
 

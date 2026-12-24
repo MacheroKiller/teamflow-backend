@@ -1,6 +1,7 @@
 package com.amuryllis.teamflow_backend.story;
 
 import com.amuryllis.teamflow_backend.story.dto.StoryAssignRequest;
+import com.amuryllis.teamflow_backend.story.dto.StoryMoveRequest;
 import com.amuryllis.teamflow_backend.story.dto.StoryRequest;
 import com.amuryllis.teamflow_backend.story.dto.StoryResponse;
 import com.amuryllis.teamflow_backend.story.dto.StoryStatusUpdateRequest;
@@ -34,6 +35,11 @@ public class StoryController {
   public StoryResponse updateStatus(
       @PathVariable Long id, @Valid @RequestBody StoryStatusUpdateRequest request) {
     return StoryResponse.from(storyService.updateStatus(id, request.status()));
+  }
+
+  @PatchMapping("/{id}/position")
+  public StoryResponse move(@PathVariable Long id, @Valid @RequestBody StoryMoveRequest request) {
+    return StoryResponse.from(storyService.move(id, request.status(), request.afterId()));
   }
 
   @PatchMapping("/{id}/assignee")

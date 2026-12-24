@@ -24,6 +24,10 @@ public class AppUser {
   @Column(name = "password_hash", nullable = false)
   private String passwordHash;
 
+  /** Optional: the username is shown when it is missing. */
+  @Column(name = "display_name", length = 120)
+  private String displayName;
+
   @Column(name = "created_at", nullable = false)
   private OffsetDateTime createdAt;
 

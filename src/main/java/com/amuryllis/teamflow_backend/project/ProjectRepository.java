@@ -1,14 +1,30 @@
 package com.amuryllis.teamflow_backend.project;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ProjectRepository extends JpaRepository<Project, Long> {
   List<Project> findByWorkspaceId(Long workspaceId);
+
+  @Query(
+      """
+      select p from Project p
+      join WorkspaceMember m on m.workspace = p.workspace
+      where m.user.username = :username
+      order by p.id
+      """)
+  List<Project> findAllForMember(String username);
+
+  /** Whoever changes the order of a project's stories waits here for the previous change. */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select p.id from Project p where p.id = :id")
+  Long lock(Long id);
 
   /** Empty both when it does not exist and when the user is not a member. */
   @Query(

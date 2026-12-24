@@ -1,5 +1,7 @@
 package com.amuryllis.teamflow_backend.project;
 
+import com.amuryllis.teamflow_backend.board.BoardService;
+import com.amuryllis.teamflow_backend.board.dto.BoardResponse;
 import com.amuryllis.teamflow_backend.project.dto.ProjectRequest;
 import com.amuryllis.teamflow_backend.project.dto.ProjectResponse;
 import jakarta.validation.Valid;
@@ -12,14 +14,23 @@ import org.springframework.web.bind.annotation.*;
 public class ProjectController {
 
   private final ProjectService projectService;
+  private final BoardService boardService;
 
-  public ProjectController(ProjectService projectService) {
+  public ProjectController(ProjectService projectService, BoardService boardService) {
     this.projectService = projectService;
+    this.boardService = boardService;
   }
 
   @GetMapping
-  public List<ProjectResponse> listByWorkspace(@RequestParam Long workspaceId) {
-    return projectService.listByWorkspace(workspaceId).stream().map(ProjectResponse::from).toList();
+  public List<ProjectResponse> list(@RequestParam(required = false) Long workspaceId) {
+    List<Project> projects =
+        workspaceId == null ? projectService.list() : projectService.listByWorkspace(workspaceId);
+    return projects.stream().map(ProjectResponse::from).toList();
+  }
+
+  @GetMapping("/{id}/board")
+  public BoardResponse board(@PathVariable Long id) {
+    return boardService.get(id);
   }
 
   @PostMapping

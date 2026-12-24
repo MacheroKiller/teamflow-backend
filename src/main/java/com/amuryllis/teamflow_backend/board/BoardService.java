@@ -1,0 +1,56 @@
+package com.amuryllis.teamflow_backend.board;
+
+import com.amuryllis.teamflow_backend.board.dto.BoardResponse;
+import com.amuryllis.teamflow_backend.project.Project;
+import com.amuryllis.teamflow_backend.project.ProjectService;
+import com.amuryllis.teamflow_backend.project.dto.ProjectResponse;
+import com.amuryllis.teamflow_backend.sprint.Sprint;
+import com.amuryllis.teamflow_backend.sprint.SprintRepository;
+import com.amuryllis.teamflow_backend.sprint.dto.SprintResponse;
+import com.amuryllis.teamflow_backend.sprint.enums.SprintStatus;
+import com.amuryllis.teamflow_backend.story.StoryRepository;
+import com.amuryllis.teamflow_backend.story.dto.StoryResponse;
+import com.amuryllis.teamflow_backend.user.dto.UserResponse;
+import com.amuryllis.teamflow_backend.workspace.WorkspaceMemberRepository;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class BoardService {
+
+  private final ProjectService projectService;
+  private final SprintRepository sprintRepository;
+  private final StoryRepository storyRepository;
+  private final WorkspaceMemberRepository memberRepository;
+
+  public BoardService(
+      ProjectService projectService,
+      SprintRepository sprintRepository,
+      StoryRepository storyRepository,
+      WorkspaceMemberRepository memberRepository) {
+    this.projectService = projectService;
+    this.sprintRepository = sprintRepository;
+    this.storyRepository = storyRepository;
+    this.memberRepository = memberRepository;
+  }
+
+  @Transactional(readOnly = true)
+  public BoardResponse get(Long projectId) {
+    Project project = projectService.get(projectId);
+    Sprint sprint =
+        sprintRepository.findByProjectIdAndStatus(projectId, SprintStatus.ACTIVE).orElse(null);
+    List<StoryResponse> stories =
+        sprint == null
+            ? List.of()
+            : storyRepository.findBoard(sprint.getId()).stream().map(StoryResponse::from).toList();
+
+    return new BoardResponse(
+        ProjectResponse.from(project),
+        sprint == null ? null : SprintResponse.from(sprint),
+        stories,
+        memberRepository.findUsers(project.getWorkspace().getId()).stream()
+            .map(UserResponse::from)
+            .toList());
+  }
+}
