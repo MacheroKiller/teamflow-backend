@@ -8,19 +8,37 @@ import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 
 @Service
 public class JwtService {
+
+  private static final String PUBLIC_SECRET_PREFIX = "dev-only-";
 
   private final SecretKey key;
   private final long expirationMinutes;
 
   public JwtService(
       @Value("${app.jwt.secret}") String secret,
-      @Value("${app.jwt.expiration-minutes}") long expirationMinutes) {
+      @Value("${app.jwt.expiration-minutes}") long expirationMinutes,
+      Environment environment) {
+    requirePrivateSecret(secret, environment);
     this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     this.expirationMinutes = expirationMinutes;
+  }
+
+  /** Whoever knows the secret can sign a token for any user, and the development one is public. */
+  private static void requirePrivateSecret(String secret, Environment environment) {
+    if (environment.acceptsProfiles(Profiles.of("dev"))) {
+      return;
+    }
+    if (secret.isBlank() || secret.strip().startsWith(PUBLIC_SECRET_PREFIX)) {
+      throw new IllegalStateException(
+          "Set JWT_SECRET to a private value of at least 32 characters. To work locally, start with"
+              + " SPRING_PROFILES_ACTIVE=dev.");
+    }
   }
 
   public String generateToken(String username) {
