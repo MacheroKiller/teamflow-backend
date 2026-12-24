@@ -51,10 +51,8 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts
 
-      - name: Copy image and compose file to Raspberry Pi
+      - name: Copy compose file to Raspberry Pi
         run: |
-          scp -i ~/.ssh/deploy_key /tmp/teamflow-backend.tar \
-            ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:${{ secrets.DEPLOY_PATH }}/
           scp -i ~/.ssh/deploy_key docker-compose.prod.yml \
             ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:${{ secrets.DEPLOY_PATH }}/docker-compose.yml
 
@@ -70,4 +68,4 @@ jobs:
       - name: Load image and restart containers
         run: |
           ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} \
-            "cd ${{ secrets.DEPLOY_PATH }} && docker load -i teamflow-backend.tar && docker compose up -d --force-recreate"
+            "cd ${{ secrets.DEPLOY_PATH }} && docker load && docker compose up -d --force-recreate" < /tmp/teamflow-backend.tar
