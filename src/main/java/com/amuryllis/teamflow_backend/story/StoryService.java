@@ -1,11 +1,12 @@
 package com.amuryllis.teamflow_backend.story;
 
+import com.amuryllis.teamflow_backend.auth.CurrentUser;
 import com.amuryllis.teamflow_backend.project.Project;
-import com.amuryllis.teamflow_backend.project.ProjectRepository;
+import com.amuryllis.teamflow_backend.project.ProjectService;
 import com.amuryllis.teamflow_backend.story.dto.StoryRequest;
 import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
 import com.amuryllis.teamflow_backend.user.AppUser;
-import com.amuryllis.teamflow_backend.user.AppUserRepository;
+import com.amuryllis.teamflow_backend.workspace.WorkspaceMemberRepository;
 import java.util.List;
 import java.util.NoSuchElementException;
 import org.springframework.stereotype.Service;
@@ -15,30 +16,30 @@ import org.springframework.transaction.annotation.Transactional;
 public class StoryService {
 
   private final StoryRepository storyRepository;
-  private final ProjectRepository projectRepository;
-  private final AppUserRepository appUserRepository;
+  private final ProjectService projectService;
+  private final WorkspaceMemberRepository memberRepository;
+  private final CurrentUser currentUser;
 
   public StoryService(
       StoryRepository storyRepository,
-      ProjectRepository projectRepository,
-      AppUserRepository appUserRepository) {
+      ProjectService projectService,
+      WorkspaceMemberRepository memberRepository,
+      CurrentUser currentUser) {
     this.storyRepository = storyRepository;
-    this.projectRepository = projectRepository;
-    this.appUserRepository = appUserRepository;
+    this.projectService = projectService;
+    this.memberRepository = memberRepository;
+    this.currentUser = currentUser;
   }
 
   @Transactional(readOnly = true)
   public List<Story> listByProject(Long projectId) {
-    return storyRepository.findByProjectId(projectId);
+    Project project = projectService.get(projectId);
+    return storyRepository.findByProjectId(project.getId());
   }
 
   @Transactional
   public Story create(StoryRequest request) {
-    Project project =
-        projectRepository
-            .findById(request.projectId())
-            .orElseThrow(
-                () -> new NoSuchElementException("Project not found: " + request.projectId()));
+    Project project = projectService.get(request.projectId());
 
     Story story = new Story(project, request.title(), request.description());
     return storyRepository.save(story);
@@ -46,10 +47,7 @@ public class StoryService {
 
   @Transactional
   public Story updateStatus(Long storyId, StoryStatus newStatus) {
-    Story story =
-        storyRepository
-            .findById(storyId)
-            .orElseThrow(() -> new NoSuchElementException("Story not found: " + storyId));
+    Story story = get(storyId);
 
     story.updateStatus(newStatus);
     return storyRepository.save(story);
@@ -57,20 +55,23 @@ public class StoryService {
 
   @Transactional
   public Story assign(Long storyId, Long assigneeId) {
-    Story story =
-        storyRepository
-            .findById(storyId)
-            .orElseThrow(() -> new NoSuchElementException("Story not found: " + storyId));
+    Story story = get(storyId);
 
     AppUser assignee = null;
     if (assigneeId != null) {
       assignee =
-          appUserRepository
-              .findById(assigneeId)
+          memberRepository
+              .findMember(story.getProject().getWorkspace().getId(), assigneeId)
               .orElseThrow(() -> new NoSuchElementException("User not found: " + assigneeId));
     }
 
     story.assignTo(assignee);
     return storyRepository.save(story);
+  }
+
+  private Story get(Long id) {
+    return storyRepository
+        .findForMember(id, currentUser.username())
+        .orElseThrow(() -> new NoSuchElementException("Story not found: " + id));
   }
 }

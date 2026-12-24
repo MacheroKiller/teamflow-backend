@@ -3,7 +3,6 @@ package com.amuryllis.teamflow_backend.workspace;
 import com.amuryllis.teamflow_backend.workspace.dto.WorkspaceRequest;
 import jakarta.validation.Valid;
 import java.util.List;
-import java.util.NoSuchElementException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -11,27 +10,25 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/workspaces")
 public class WorkspaceController {
 
-  private final WorkspaceRepository repository;
+  private final WorkspaceService workspaceService;
 
-  public WorkspaceController(WorkspaceRepository repository) {
-    this.repository = repository;
+  public WorkspaceController(WorkspaceService workspaceService) {
+    this.workspaceService = workspaceService;
   }
 
   @GetMapping
   public List<Workspace> listAll() {
-    return repository.findAll();
+    return workspaceService.list();
   }
 
   @GetMapping("/{id}")
   public Workspace getById(@PathVariable Long id) {
-    return repository
-        .findById(id)
-        .orElseThrow(() -> new NoSuchElementException("Workspace not found: " + id));
+    return workspaceService.get(id);
   }
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public Workspace create(@Valid @RequestBody WorkspaceRequest request) {
-    return repository.save(new Workspace(request.name()));
+    return workspaceService.create(request.name());
   }
 }
