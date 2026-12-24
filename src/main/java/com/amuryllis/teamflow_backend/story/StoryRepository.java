@@ -1,21 +1,69 @@
 package com.amuryllis.teamflow_backend.story;
 
+import com.amuryllis.teamflow_backend.sprint.Sprint;
+import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public interface StoryRepository extends JpaRepository<Story, Long> {
+  @Query(
+      """
+      select s from Story s
+      where s.project.id = :projectId and s.archivedAt is null
+      order by s.position, s.id
+      """)
   List<Story> findByProjectId(Long projectId);
 
-  /** Empty both when it does not exist and when the user is not a member. */
+  @Query(
+      """
+      select s from Story s
+      where s.sprint.id = :sprintId and s.archivedAt is null
+      order by s.position, s.id
+      """)
+  List<Story> findBoard(Long sprintId);
+
+  @Query(
+      """
+      select s from Story s
+      where s.project.id = :projectId and s.sprint is null and s.archivedAt is null
+      order by s.position, s.id
+      """)
+  List<Story> findBacklog(Long projectId);
+
+  /** The ids of a column in order. Without a sprint, the ones of the backlog. */
+  @Query(
+      """
+      select s.id from Story s
+      where s.project.id = :projectId and s.status = :status and s.archivedAt is null
+        and (s.sprint.id = :sprintId or (:sprintId is null and s.sprint is null))
+      order by s.position, s.id
+      """)
+  List<Long> findColumn(Long projectId, Long sprintId, StoryStatus status);
+
+  @Modifying
+  @Query("update Story s set s.position = :position where s.id = :id and s.position <> :position")
+  void setPosition(Long id, int position);
+
+  @Modifying
+  @Query(
+      """
+      update Story s set s.sprint = :sprint, s.status = :status, s.updatedAt = :now
+      where s.id = :id
+      """)
+  void setPlace(Long id, Sprint sprint, StoryStatus status, OffsetDateTime now);
+
+  /** Empty when it does not exist, when it is archived and when the user is not a member. */
   @Query(
       """
       select s from Story s
       join WorkspaceMember m on m.workspace = s.project.workspace
-      where s.id = :id and m.user.username = :username
+      where s.id = :id and s.archivedAt is null and m.user.username = :username
       """)
   Optional<Story> findForMember(Long id, String username);
 }

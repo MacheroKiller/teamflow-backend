@@ -36,7 +36,7 @@ class WorkspaceMembersMigrationTest {
         .update();
     String storiesBefore = stories(jdbc);
 
-    Flyway.configure().dataSource(dataSource).load().migrate();
+    Flyway.configure().dataSource(dataSource).target("5").load().migrate();
 
     assertThat(
             jdbc.sql(

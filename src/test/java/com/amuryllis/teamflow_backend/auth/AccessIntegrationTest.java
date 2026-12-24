@@ -87,9 +87,16 @@ class AccessIntegrationTest {
         new Call(HttpMethod.GET, "/api/workspaces/{workspace}", null),
         new Call(HttpMethod.GET, "/api/projects?workspaceId={workspace}", null),
         new Call(HttpMethod.POST, "/api/projects", "{\"workspaceId\":{workspace},\"name\":\"P\"}"),
+        new Call(HttpMethod.GET, "/api/projects/{project}/board", null),
+        new Call(HttpMethod.GET, "/api/projects/{project}/backlog", null),
+        new Call(HttpMethod.GET, "/api/stories/{story}", null),
+        new Call(HttpMethod.PUT, "/api/stories/{story}", "{\"version\":0,\"title\":\"S\"}"),
+        new Call(HttpMethod.PATCH, "/api/stories/{story}/place", "{\"sprintId\":null}"),
+        new Call(HttpMethod.POST, "/api/stories/{story}/archive", null),
         new Call(HttpMethod.GET, "/api/stories?projectId={project}", null),
         new Call(HttpMethod.POST, "/api/stories", "{\"projectId\":{project},\"title\":\"S\"}"),
         new Call(HttpMethod.PATCH, "/api/stories/{story}/status", "{\"status\":\"DONE\"}"),
+        new Call(HttpMethod.PATCH, "/api/stories/{story}/position", "{\"status\":\"DONE\"}"),
         new Call(HttpMethod.PATCH, "/api/stories/{story}/assignee", "{\"assigneeId\":{user}}"));
   }
 
@@ -127,7 +134,7 @@ class AccessIntegrationTest {
   @ParameterizedTest
   @MethodSource("protectedCalls")
   void owner_isAllowed(Call call) {
-    assertThat(status(call, alice, tokenOf(alice))).isBetween(200, 201);
+    assertThat(status(call, alice, tokenOf(alice))).isBetween(200, 204);
   }
 
   @ParameterizedTest
