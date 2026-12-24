@@ -10,7 +10,10 @@ import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
 import com.amuryllis.teamflow_backend.user.AppUser;
 import com.amuryllis.teamflow_backend.user.AppUserRepository;
 import com.amuryllis.teamflow_backend.workspace.Workspace;
+import com.amuryllis.teamflow_backend.workspace.WorkspaceMember;
+import com.amuryllis.teamflow_backend.workspace.WorkspaceMemberRepository;
 import com.amuryllis.teamflow_backend.workspace.WorkspaceRepository;
+import com.amuryllis.teamflow_backend.workspace.enums.WorkspaceRole;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +46,8 @@ class StoryControllerIntegrationTest {
 
   @Autowired private AppUserRepository appUserRepository;
 
+  @Autowired private WorkspaceMemberRepository memberRepository;
+
   @Autowired private PasswordEncoder passwordEncoder;
 
   private Long projectId;
@@ -55,7 +60,10 @@ class StoryControllerIntegrationTest {
     this.projectId = project.getId();
 
     String uniqueUsername = "test-user-" + UUID.randomUUID();
-    appUserRepository.save(new AppUser(uniqueUsername, passwordEncoder.encode("test-password")));
+    AppUser user =
+        appUserRepository.save(
+            new AppUser(uniqueUsername, passwordEncoder.encode("test-password")));
+    memberRepository.save(new WorkspaceMember(workspace, user, WorkspaceRole.OWNER));
 
     var loginPayload =
         """
