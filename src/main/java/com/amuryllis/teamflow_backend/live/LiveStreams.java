@@ -1,9 +1,11 @@
 package com.amuryllis.teamflow_backend.live;
 
 import com.amuryllis.teamflow_backend.change.StoryChanged;
+import com.amuryllis.teamflow_backend.project.ProjectsChanged;
 import com.amuryllis.teamflow_backend.ratelimit.TooManyRequestsException;
 import com.amuryllis.teamflow_backend.workspace.WorkspaceMemberRepository;
 import java.io.IOException;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -35,6 +37,12 @@ public class LiveStreams {
   private record Stream(Long projectId, String username, SseEmitter emitter) {}
 
   private record Data(Long storyId) {}
+
+  /** Tells a board to check everything, as when it connects. */
+  static final Object ANYTHING = Map.of();
+
+  /** Older than any change, so it says nothing about the stories. */
+  private static final long NO_CHANGE = 0;
 
   private final Set<Stream> streams = ConcurrentHashMap.newKeySet();
   private final WorkspaceMemberRepository memberRepository;
@@ -81,7 +89,22 @@ public class LiveStreams {
           Set<String> members = memberRepository.findUsernamesOfProject(change.projectId());
           send(
               isOfProject.and(stream -> members.contains(stream.username())),
-              () -> event(change.changeId(), new Data(change.storyId())));
+              () ->
+                  event(
+                      change.changeId(),
+                      change.storyId() == null ? ANYTHING : new Data(change.storyId())));
+        });
+  }
+
+  /** Also to who has another project open: the list of projects is the same for all of them. */
+  @TransactionalEventListener
+  void onProjects(ProjectsChanged change) {
+    sender.execute(
+        () -> {
+          if (streams.isEmpty()) return;
+          Set<String> members = memberRepository.findUsernames(change.workspaceId());
+          send(
+              stream -> members.contains(stream.username()), () -> event(NO_CHANGE, ANYTHING));
         });
   }
 

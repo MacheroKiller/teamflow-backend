@@ -42,6 +42,15 @@ public interface StoryRepository
       """)
   List<Long> findColumn(Long projectId, Long sprintId, StoryStatus status);
 
+  /** After the last one of the column. The positions can have gaps, so counting is not enough. */
+  @Query(
+      """
+      select coalesce(max(s.position), -1) + 1 from Story s
+      where s.project.id = :projectId and s.status = :status and s.archivedAt is null
+        and (s.sprint.id = :sprintId or (:sprintId is null and s.sprint is null))
+      """)
+  int findNextPosition(Long projectId, Long sprintId, StoryStatus status);
+
   @Modifying
   @Query("update Story s set s.position = :position where s.id = :id and s.position <> :position")
   void setPosition(Long id, int position);
@@ -53,15 +62,6 @@ public interface StoryRepository
       where s.id = :id
       """)
   void setPlace(Long id, Sprint sprint, StoryStatus status, OffsetDateTime now);
-
-  /** The stories of a sprint for its report. The proposals do not count. */
-  @Query(
-      """
-      select s from Story s left join fetch s.assignee
-      where s.sprint.id = :sprintId and s.archivedAt is null and s.proposedBy is null
-      order by s.position, s.id
-      """)
-  List<Story> findSprintWithAssignees(Long sprintId);
 
   /** What is left to accept of what an assistant proposed in one request. */
   @Query(

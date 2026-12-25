@@ -1,7 +1,7 @@
 package com.amuryllis.teamflow_backend.sprint.dto;
 
 import com.amuryllis.teamflow_backend.project.dto.ProjectResponse;
-import com.amuryllis.teamflow_backend.story.Story;
+import com.amuryllis.teamflow_backend.sprint.ReportLine;
 import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
 import com.amuryllis.teamflow_backend.user.dto.UserResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -14,7 +14,11 @@ public record SprintReportResponse(
     StoryCounts totals,
     @Schema(description = "By name. The stories that nobody has, last") List<ByAssignee> byAssignee,
     @Schema(description = "The finished stories") List<ReportStory> done,
-    @Schema(description = "The rest: first what is in progress") List<ReportStory> pending) {
+    @Schema(
+            description =
+                "The rest: first what is in progress. Of a finished sprint, what it left unfinished,"
+                    + " as it was then")
+        List<ReportStory> pending) {
 
   public record ByAssignee(
       @Schema(description = "Null for the stories that nobody has", nullable = true)
@@ -28,13 +32,13 @@ public record SprintReportResponse(
       @Schema(example = "IN_PROGRESS") StoryStatus status,
       @Schema(example = "3", description = "Null when nobody has it") Long assigneeId) {
 
-    public static ReportStory from(Story story) {
+    public static ReportStory from(ReportLine story) {
       return new ReportStory(
-          story.getId(),
-          story.getRef(),
-          story.getTitle(),
-          story.getStatus(),
-          story.getAssignee() == null ? null : story.getAssignee().getId());
+          story.id(),
+          story.ref(),
+          story.title(),
+          story.status(),
+          story.assignee() == null ? null : story.assignee().getId());
     }
   }
 }

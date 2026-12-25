@@ -14,6 +14,10 @@ public record FieldChange(String field, String from, String to, String fromName,
   public static final String STATUS = "status";
   public static final String SPRINT = "sprint";
   public static final String POSITION = "position";
+  public static final String NAME = "name";
+  public static final String GOAL = "goal";
+  public static final String STARTS_ON = "startsOn";
+  public static final String ENDS_ON = "endsOn";
 
   public static FieldChange of(String field, Object from, Object to) {
     return named(field, from, to, null, null);

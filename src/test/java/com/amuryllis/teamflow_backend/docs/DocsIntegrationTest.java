@@ -73,6 +73,6 @@ class DocsIntegrationTest extends ApiTest {
       }
     }
     assertThat(missing).isEmpty();
-    assertThat(operations).isEqualTo(31);
+    assertThat(operations).isEqualTo(39);
   }
 }

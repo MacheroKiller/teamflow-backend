@@ -52,6 +52,39 @@ class LiveIntegrationTest extends ApiTest {
     }
   }
 
+  /** Any story can look different then, so the event names none: the boards read all again. */
+  @Test
+  void aSprint_reachesTheOpenBoards() throws Exception {
+    try (Board colleague = open(maya, colleagueSession("tomas", maya))) {
+      colleague.next();
+      colleague.next();
+
+      post("/api/v1/projects/" + maya.project() + "/sprints", "{\"name\": \"Next\"}", maya.session());
+      assertThat(colleague.next()).isEqualTo("id:" + lastChange());
+      assertThat(colleague.next()).isEqualTo("data:{}");
+    }
+  }
+
+  @Test
+  void aNewProject_reachesWhoeverHasAnotherOneOpen_onlyInItsWorkspace() throws Exception {
+    Person bob = person("bob");
+    try (Board colleague = open(maya, colleagueSession("tomas", maya));
+        Board stranger = open(bob, bob.session())) {
+      for (int i = 0; i < 2; i++) {
+        colleague.next();
+        stranger.next();
+      }
+      post(
+          "/api/v1/projects",
+          "{\"workspaceId\": %d, \"name\": \"Refunds\"}".formatted(maya.workspace().getId()),
+          maya.session());
+      // Older than any change: the stories of the open project are still the same.
+      assertThat(colleague.next()).isEqualTo("id:0");
+      assertThat(colleague.next()).isEqualTo("data:{}");
+      assertThat(stranger.lines.poll(1500, TimeUnit.MILLISECONDS)).isNull();
+    }
+  }
+
   @Test
   void openingItAgain_tellsWhatTheLastChangeIs() throws Exception {
     story(maya, "Export invoices", "", maya.sprint(), null);

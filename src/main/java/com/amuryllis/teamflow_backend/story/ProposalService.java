@@ -22,6 +22,7 @@ public class ProposalService {
   private final ProjectRepository projectRepository;
   private final ChangeLog changeLog;
   private final StoryWriter writer;
+  private final StoryTransfer storyTransfer;
   private final CurrentUser currentUser;
 
   ProposalService(
@@ -30,12 +31,14 @@ public class ProposalService {
       ProjectRepository projectRepository,
       ChangeLog changeLog,
       StoryWriter writer,
+      StoryTransfer storyTransfer,
       CurrentUser currentUser) {
     this.storyRepository = storyRepository;
     this.changeRepository = changeRepository;
     this.projectRepository = projectRepository;
     this.changeLog = changeLog;
     this.writer = writer;
+    this.storyTransfer = storyTransfer;
     this.currentUser = currentUser;
   }
 
@@ -69,8 +72,7 @@ public class ProposalService {
       throw new ConflictException(
           "Somebody accepted story #%d first. It can be archived.".formatted(story.getRef()));
     }
-    story.archive();
-    changeLog.record(changeLog.author(), story, ChangeType.DISCARDED, List.of());
+    storyTransfer.discard(changeLog.author(), List.of(story));
   }
 
   private void accept(Story story, Author author) {

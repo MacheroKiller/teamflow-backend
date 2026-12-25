@@ -9,11 +9,17 @@ import java.util.List;
 public record ProjectsResult(
     List<Project> projects, int page, int totalPages, long totalProjects, String boardUrl) {
 
-  @JsonInclude(JsonInclude.Include.NON_NULL)
-  public record Project(Long id, String name, ActiveSprint activeSprint, List<Member> members) {}
+  @JsonInclude(JsonInclude.Include.NON_EMPTY)
+  public record Project(
+      Long id,
+      String name,
+      Sprint activeSprint,
+      List<Sprint> plannedSprints,
+      List<Member> members) {}
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
-  public record ActiveSprint(Long id, String name, LocalDate startsOn, LocalDate endsOn) {}
+  public record Sprint(
+      Long id, String name, String goal, LocalDate startsOn, LocalDate endsOn) {}
 
   /** `isYou` marks the person whose token it is. */
   @JsonInclude(JsonInclude.Include.NON_NULL)

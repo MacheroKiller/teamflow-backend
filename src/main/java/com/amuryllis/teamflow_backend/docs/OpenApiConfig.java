@@ -55,7 +55,8 @@ public class OpenApiConfig {
 
                     What the token of an **AI assistant** creates is a proposal: it waits, apart from
                     the reports, until a person accepts it in the web. Its changes to other stories
-                    apply at once, and a person can undo each whole request."""))
+                    apply at once, and a person can undo each whole request. No token creates, starts,
+                    finishes or deletes a sprint: a person does it in the web."""))
         // Relative: behind the proxy, the address that the backend sees is not the public one.
         .servers(List.of(new Server().url("/")))
         .components(
@@ -90,8 +91,9 @@ public class OpenApiConfig {
             (method, operation) -> {
               boolean isLogin = path.endsWith("/login");
               boolean isTokens = path.startsWith("/api/v1/tokens");
-              boolean isDecision = operation.getTags().contains("Proposals");
               boolean isWrite = method != PathItem.HttpMethod.GET;
+              boolean isSprint = operation.getTags().contains("Sprints") && isWrite;
+              boolean isDecision = isSprint || operation.getTags().contains("Proposals");
               if (operation.getRequestBody() != null || operation.getParameters() != null) {
                 add(operation, 400, "A value is not valid", "Some values are not valid");
               }
@@ -120,7 +122,14 @@ public class OpenApiConfig {
                     "It does not exist, or it belongs to somebody else",
                     notFoundExample(path));
               }
-              if (method == PathItem.HttpMethod.PUT) {
+              if (isSprint && path.startsWith("/api/v1/sprints/")) {
+                add(
+                    operation,
+                    409,
+                    "The sprint does not allow it now",
+                    sprintExample(method, path));
+              }
+              if (method == PathItem.HttpMethod.PUT && path.startsWith("/api/v1/stories/")) {
                 add(
                     operation,
                     409,
@@ -141,7 +150,7 @@ public class OpenApiConfig {
                 add(
                     operation,
                     409,
-                    "It is still a proposal",
+                    "It is still a proposal, or its sprint is closed",
                     "Story #12 is a proposal. A person has to accept it first.");
               }
               if (isTokens && method == PathItem.HttpMethod.POST) {
@@ -157,6 +166,18 @@ public class OpenApiConfig {
                   "Too many requests. `Retry-After` says how many seconds to wait",
                   "Too many requests. Try again in 12 seconds.");
             });
+  }
+
+  private static String sprintExample(PathItem.HttpMethod method, String path) {
+    if (path.endsWith("/start")) {
+      return "Finish Sprint 14 first. A project has one active sprint.";
+    }
+    if (path.endsWith("/finish")) {
+      return "Sprint 14 has proposals that wait for a person: 3. Say what to do with them.";
+    }
+    return method == PathItem.HttpMethod.DELETE
+        ? "Sprint 14 has already started. Only a planned sprint can be deleted."
+        : "Sprint 14 is finished, so it cannot change";
   }
 
   private static String notFoundExample(String path) {

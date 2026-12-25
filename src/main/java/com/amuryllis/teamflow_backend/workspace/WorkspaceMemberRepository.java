@@ -26,6 +26,9 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
       """)
   List<AppUser> findUsers(Long workspaceId);
 
+  @Query("select m.user.username from WorkspaceMember m where m.workspace.id = :workspaceId")
+  Set<String> findUsernames(Long workspaceId);
+
   @Query(
       """
       select m.user.username from WorkspaceMember m

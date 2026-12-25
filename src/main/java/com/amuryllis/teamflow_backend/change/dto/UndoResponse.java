@@ -5,7 +5,10 @@ import com.amuryllis.teamflow_backend.story.Story;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
-/** What was undone, and what stays because somebody changed it after the request. */
+/**
+ * What was undone, and what stays because somebody changed it after the request. A story without
+ * later changes stays because its sprint is finished.
+ */
 public record UndoResponse(
     @Schema(example = "4", description = "How many stories went back") int undone,
     List<KeptStory> kept) {

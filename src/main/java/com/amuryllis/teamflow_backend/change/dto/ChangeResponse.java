@@ -11,6 +11,10 @@ import java.util.UUID;
 public record ChangeResponse(
     @Schema(example = "318") Long id,
     @Schema(example = "EDITED") ChangeType type,
+    @Schema(
+            example = "Sprint 15",
+            description = "The sprint or the project that changed. Null when it is a story")
+        String subject,
     ChangeAuthorResponse author,
     @Schema(example = "2026-12-24T16:12:00Z") OffsetDateTime createdAt,
     List<FieldChangeResponse> fields,
@@ -24,6 +28,7 @@ public record ChangeResponse(
     return new ChangeResponse(
         change.getId(),
         change.getType(),
+        change.getSubject(),
         ChangeAuthorResponse.from(change),
         change.getCreatedAt(),
         change.getFields().stream()

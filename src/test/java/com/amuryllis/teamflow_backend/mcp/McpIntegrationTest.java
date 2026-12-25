@@ -275,6 +275,89 @@ class McpIntegrationTest extends ApiTest {
   }
 
   @Test
+  void seesThePlannedSprints_andProposesAndMovesStoriesThere() {
+    Long next = plannedSprint("Sprint 2");
+    Long id = story(maya, "Retry webhooks", "", maya.sprint(), null);
+
+    JsonNode project = use(maya, "list_projects", "{}").data().get("projects").get(0);
+    assertThat(project.get("activeSprint").get("id").asLong()).isEqualTo(maya.sprint());
+    JsonNode planned = project.get("plannedSprints").get(0);
+    assertThat(planned.get("id").asLong()).isEqualTo(next);
+    assertThat(planned.get("goal").asString()).isEqualTo("Faster refunds");
+
+    String move = "{\"storyId\": %d, \"to\": \"%s\", \"sprintId\": %s}";
+    Result moved = use(maya, "move_story", move.formatted(id, "PLANNED", next));
+    assertThat(moved.data().get("place").asString()).isEqualTo("PLANNED");
+    assertThat(moved.data().get("sprintId").asLong()).isEqualTo(next);
+    assertThat(read(id).get("place").asString()).isEqualTo("PLANNED");
+    use(
+        maya,
+        "create_stories",
+        "{\"projectId\": %d, \"sprintId\": %d, \"stories\": [{\"title\": \"Refund by email\"}]}"
+            .formatted(maya.project(), next));
+    JsonNode listed =
+        use(maya, "list_stories", "{\"sprint\": \"%d\"}".formatted(next)).data();
+    assertThat(listed.get("stories").get(0).get("place").asString()).isEqualTo("PLANNED");
+    assertThat(listed.get("matchingProposals").asInt()).isEqualTo(1);
+
+    use(maya, "move_story", "{\"storyId\": %d, \"to\": \"IN_PROGRESS\"}".formatted(id));
+    assertThat(read(id).get("sprintId").asLong()).isEqualTo(maya.sprint());
+    assertThat(read(id).get("place").asString()).isEqualTo("IN_PROGRESS");
+
+    assertThat(use(maya, "move_story", move.formatted(id, "TODO", next)).text())
+        .contains("sprintId goes with PLANNED");
+    assertThat(
+            use(maya, "move_story", "{\"storyId\": %d, \"to\": \"PLANNED\"}".formatted(id)).text())
+        .contains("sprintId goes with PLANNED");
+  }
+
+  @Test
+  void managesNoSprint_neitherWithTheToolsNorWithTheApi() {
+    Long next = plannedSprint("Sprint 2");
+
+    assertThat(names(tools(claude))).noneMatch(name -> name.matches(".*(start|finish|delete).*"));
+    assertThat(
+            rpc(claude, "initialize",
+                    """
+                    {"protocolVersion": "2025-06-18", "capabilities": {},
+                     "clientInfo": {"name": "test", "version": "1"}}
+                    """)
+                .text())
+        .contains("You cannot create, edit, start, finish or delete a sprint");
+    String sprint = "/api/v1/sprints/" + next;
+    String name = "{\"name\": \"Mine\"}";
+    assertThat(
+            List.of(
+                post("/api/v1/projects/" + maya.project() + "/sprints", name, claude).status(),
+                call(HttpMethod.PUT, sprint, name, claude).status(),
+                post(sprint + "/start", null, claude).status(),
+                post("/api/v1/sprints/" + maya.sprint() + "/finish", "{}", claude).status(),
+                call(HttpMethod.DELETE, sprint, null, claude).status()))
+        .containsOnly(403);
+  }
+
+  @Test
+  void aClosedSprintKeepsItsStories_andItsReportTellsWhatItLeft() {
+    Long done = story(maya, "Retry webhooks", "", maya.sprint(), null);
+    status(maya, done, "DONE");
+    Long pending = story(maya, "Export invoices", "", maya.sprint(), maya.id());
+    post("/api/v1/sprints/" + maya.sprint() + "/finish", "{}", maya.session());
+
+    assertThat(
+            use(
+                    maya,
+                    "update_story",
+                    "{\"storyId\": %d, \"version\": 0, \"title\": \"Other\"}".formatted(done))
+                .text())
+        .contains("belongs to Sprint 1, which is finished");
+    JsonNode report =
+        use(maya, "sprint_report", "{\"sprintId\": %d}".formatted(maya.sprint())).data();
+    assertThat(report.get("sprint").get("status").asString()).isEqualTo("CLOSED");
+    assertThat(report.get("pending").get(0).get("id").asLong()).isEqualTo(pending);
+    assertThat(report.get("totals").get("total").asInt()).isEqualTo(2);
+  }
+
+  @Test
   void neverReachesTheWorkOfOthers() {
     Person stranger = person("stranger");
     Long id = story(stranger, "Secret plan", "", stranger.sprint(), null);
@@ -355,6 +438,16 @@ class McpIntegrationTest extends ApiTest {
     String text = result.get("content").get(0).get("text").asString();
     boolean isError = result.path("isError").asBoolean(false);
     return new Result(isError, text, isError ? null : json.readTree(text));
+  }
+
+  private Long plannedSprint(String name) {
+    return post(
+            "/api/v1/projects/" + maya.project() + "/sprints",
+            "{\"name\": \"%s\", \"goal\": \"Faster refunds\"}".formatted(name),
+            maya.session())
+        .body()
+        .get("id")
+        .asLong();
   }
 
   private JsonNode read(Long id) {

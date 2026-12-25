@@ -26,6 +26,24 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
   @Query("select p.id from Project p where p.id = :id")
   Long lock(Long id);
 
+  /** As `lock`, for whoever has not read the sprint yet. Null when it does not exist. */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      """
+      select p.id from Project p
+      where p.id = (select s.project.id from Sprint s where s.id = :id)
+      """)
+  Long lockOfSprint(Long id);
+
+  /** As `lock`, for whoever has not read the story yet. Null when it does not exist. */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      """
+      select p.id from Project p
+      where p.id = (select s.project.id from Story s where s.id = :id)
+      """)
+  Long lockOfStory(Long id);
+
   /** Empty both when it does not exist and when the user is not a member. */
   @Query(
       """

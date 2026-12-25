@@ -34,7 +34,8 @@ public class Story {
   private AppUser assignee;
 
   /** Null while the story is in the backlog. */
-  @ManyToOne(fetch = FetchType.LAZY)
+  // Its status decides where the story is, also outside the transaction, and a list has few.
+  @ManyToOne(fetch = FetchType.EAGER)
   @JoinColumn(name = "sprint_id")
   private Sprint sprint;
 

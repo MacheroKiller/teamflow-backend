@@ -14,7 +14,6 @@ import com.amuryllis.teamflow_backend.error.NotFoundException;
 import com.amuryllis.teamflow_backend.project.ProjectRepository;
 import com.amuryllis.teamflow_backend.sprint.Sprint;
 import com.amuryllis.teamflow_backend.sprint.SprintRepository;
-import com.amuryllis.teamflow_backend.sprint.enums.SprintStatus;
 import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
 import com.amuryllis.teamflow_backend.user.AppUser;
 import com.amuryllis.teamflow_backend.workspace.WorkspaceMemberRepository;
@@ -79,22 +78,34 @@ public class UndoService {
     List<KeptStory> kept = new ArrayList<>();
     for (StoryChange change : batch) {
       Story story = change.getStory();
-      List<StoryChange> later =
-          changeRepository.findLater(story.getId(), change.getId(), batchId);
+      List<StoryChange> later = later(change, story);
       boolean wasThere = story.getArchivedAt() == null;
+      boolean isClosed = wasThere && StoryWriter.isInClosedSprint(story);
 
-      List<FieldChange> reverted = revert(change, story, later);
+      List<FieldChange> reverted = isClosed ? null : revert(change, story, later);
       if (reverted != null) {
         changeLog.record(author, story, ChangeType.UNDONE, reverted);
         undone++;
       }
       change.markUndone();
       // A story that somebody had already taken away has nothing to tell.
-      if (!later.isEmpty() && wasThere) {
+      if ((isClosed || !later.isEmpty()) && wasThere) {
         kept.add(KeptStory.from(story, later));
       }
     }
     return new UndoResponse(undone, kept.reversed());
+  }
+
+  /**
+   * What others did to the story after a change. A proposal that only changed place still waits as
+   * it was: it moves by itself when its sprint finishes.
+   */
+  private List<StoryChange> later(StoryChange change, Story story) {
+    return changeRepository
+        .findLater(story.getId(), change.getId(), change.getBatchId())
+        .stream()
+        .filter(other -> !story.isProposal() || other.getType() != ChangeType.MOVED)
+        .toList();
   }
 
   /** What went back, or null when nothing did. */
@@ -108,7 +119,8 @@ public class UndoService {
       }
       case ARCHIVED -> isArchived ? writer.restore(story) : null;
       case EDITED, MOVED, REORDERED -> isArchived ? null : revertFields(change, story, later);
-      case ACCEPTED, DISCARDED, UNDONE -> null;
+      // A decision of a person, which a request never has.
+      default -> null;
     };
   }
 
@@ -151,12 +163,7 @@ public class UndoService {
     }
     if (status != null) {
       int index = position;
-      // The backlog has a single column.
-      writer.put(
-          story,
-          sprint,
-          sprint == null ? StoryStatus.TODO : status,
-          column -> Math.min(index, column.size()));
+      writer.put(story, sprint, status, column -> Math.min(index, column.size()));
     } else {
       story.edit(title, description, assignee);
       storyRepository.saveAndFlush(story);
@@ -170,7 +177,7 @@ public class UndoService {
         ? null
         : sprintRepository
             .findByIdAndProjectId(Long.valueOf(id), story.getProject().getId())
-            .filter(sprint -> sprint.getStatus() != SprintStatus.CLOSED)
+            .filter(sprint -> !sprint.isClosed())
             .orElse(null);
   }
 

@@ -94,7 +94,15 @@ class AccessIntegrationTest {
         new Call(HttpMethod.POST, "/api/v1/projects", "{\"workspaceId\":{workspace},\"name\":\"P\"}"),
         new Call(HttpMethod.GET, "/api/v1/projects/{project}", null),
         new Call(HttpMethod.GET, "/api/v1/projects/{project}/sprints", null),
+        new Call(HttpMethod.GET, "/api/v1/projects/{project}/history", null),
+        new Call(HttpMethod.PUT, "/api/v1/projects/{project}", "{\"name\":\"P\"}"),
+        new Call(HttpMethod.POST, "/api/v1/projects/{project}/sprints", "{\"name\":\"S\"}"),
         new Call(HttpMethod.GET, "/api/v1/sprints/{sprint}/report", null),
+        new Call(HttpMethod.GET, "/api/v1/sprints/{sprint}/stories", null),
+        new Call(HttpMethod.PUT, "/api/v1/sprints/{sprint}", "{\"name\":\"S\"}"),
+        new Call(HttpMethod.POST, "/api/v1/sprints/{sprint}/start", null),
+        new Call(HttpMethod.POST, "/api/v1/sprints/{sprint}/finish", "{}"),
+        new Call(HttpMethod.DELETE, "/api/v1/sprints/{sprint}", null),
         new Call(HttpMethod.POST, "/api/v1/stories/{story}/restore", null),
         new Call(HttpMethod.GET, "/api/v1/projects/{project}/board", null),
         new Call(HttpMethod.GET, "/api/v1/projects/{project}/backlog", null),
@@ -143,7 +151,8 @@ class AccessIntegrationTest {
   @ParameterizedTest
   @MethodSource("protectedCalls")
   void owner_isAllowed(Call call) {
-    assertThat(status(call, alice, tokenOf(alice))).isBetween(200, 204);
+    // Her sprint is active: starting or deleting it answers 409, but only to who can see it.
+    assertThat(status(call, alice, tokenOf(alice))).isIn(200, 201, 204, 409);
   }
 
   @ParameterizedTest

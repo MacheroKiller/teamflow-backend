@@ -155,6 +155,39 @@ class UndoIntegrationTest extends ApiTest {
   }
 
   @Test
+  void undo_leavesAClosedSprintAsItIs_andTellsIt() {
+    edit(webhooks, 0, "Retry failed webhooks", "Back off", maya.id(), claude);
+    String batch = lastBatch(webhooks);
+    status(maya, webhooks, "DONE");
+    post("/api/v1/sprints/" + maya.sprint() + "/finish", "{}", maya.session());
+
+    JsonNode result = undo(batch).body();
+
+    assertThat(result.get("undone").asInt()).isZero();
+    assertThat(result.get("kept").get(0).get("id").asLong()).isEqualTo(webhooks);
+    assertThat(read(webhooks).get("title").asString()).isEqualTo("Retry failed webhooks");
+  }
+
+  /** Nobody worked on them: they only moved with the rest of the sprint. */
+  @Test
+  void undo_takesAwayTheProposalsThatAFinishedSprintMoved() {
+    String body =
+        "{\"projectId\": %d, \"sprintId\": %d, \"stories\": [{\"title\": \"Refund by email\"}]}"
+            .formatted(maya.project(), maya.sprint());
+    String batch =
+        post(STORIES + "batch", body, claude).body().get("batchId").asString();
+    post(
+        "/api/v1/sprints/" + maya.sprint() + "/finish",
+        "{\"proposals\": \"KEEP\"}",
+        maya.session());
+
+    JsonNode result = undo(batch).body();
+
+    assertThat(result.get("undone").asInt()).isEqualTo(1);
+    assertThat(result.get("kept")).isEmpty();
+  }
+
+  @Test
   void anEditThatChangesNothing_leavesNoTrace() {
     long before = lastChange();
     Answer same = edit(webhooks, 0, "Retry webhooks", "Back off", maya.id(), maya.session());

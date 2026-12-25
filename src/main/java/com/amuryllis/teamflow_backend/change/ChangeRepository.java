@@ -30,6 +30,21 @@ public interface ChangeRepository extends JpaRepository<StoryChange, Long> {
           """)
   Page<StoryChange> findHistory(Long storyId, Pageable pageable);
 
+  /** What happened to the project itself and to its sprints, the newest first. */
+  @Query(
+      value =
+          """
+          select c from StoryChange c join fetch c.author left join fetch c.token
+          where c.projectId = :projectId and c.story is null
+          order by c.id desc
+          """,
+      countQuery =
+          """
+          select count(c) from StoryChange c
+          where c.projectId = :projectId and c.story is null
+          """)
+  Page<StoryChange> findProjectHistory(Long projectId, Pageable pageable);
+
   /** Empty both when it does not exist and when the user is not a member. */
   @Query(
       """

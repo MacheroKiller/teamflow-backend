@@ -7,6 +7,7 @@ import com.amuryllis.teamflow_backend.change.ChangeRepository;
 import com.amuryllis.teamflow_backend.change.FieldChange;
 import com.amuryllis.teamflow_backend.change.dto.ChangeResponse;
 import com.amuryllis.teamflow_backend.change.enums.ChangeType;
+import com.amuryllis.teamflow_backend.error.ConflictException;
 import com.amuryllis.teamflow_backend.error.NotFoundException;
 import com.amuryllis.teamflow_backend.page.PageQuery;
 import com.amuryllis.teamflow_backend.project.Project;
@@ -30,7 +31,6 @@ import com.amuryllis.teamflow_backend.user.dto.UserResponse;
 import com.amuryllis.teamflow_backend.workspace.WorkspaceMemberRepository;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.ToIntFunction;
 import java.util.stream.Stream;
 import org.springframework.data.domain.Page;
@@ -114,9 +114,9 @@ public class StoryService {
   private List<Story> create(
       Author author, Long projectId, Long sprintId, List<StoryBatchRequest.Item> items) {
     Project project = projectService.get(projectId);
-    Sprint sprint = sprintId == null ? null : sprint(project, sprintId);
     projectRepository.lock(projectId);
-    int position = storyRepository.findColumn(projectId, sprintId, StoryStatus.TODO).size();
+    Sprint sprint = sprintId == null ? null : openSprint(project, sprintId);
+    int position = storyRepository.findNextPosition(projectId, sprintId, StoryStatus.TODO);
 
     List<Story> created = new ArrayList<>();
     for (StoryBatchRequest.Item item : items) {
@@ -163,19 +163,21 @@ public class StoryService {
   @Transactional
   public Story place(Long storyId, Long sprintId, StoryStatus status) {
     Story story = writer.getAcceptedToChange(storyId);
-    Sprint sprint = sprintId == null ? null : sprint(story.getProject(), sprintId);
-    boolean isStarted = sprint != null && status != null;
-    return place(story, sprint, isStarted ? status : StoryStatus.TODO, List::size);
+    Sprint sprint = sprintId == null ? null : openSprint(story.getProject(), sprintId);
+    return place(story, sprint, status == null ? StoryStatus.TODO : status, List::size);
   }
 
   @Transactional(readOnly = true)
   public StoryDetailResponse detail(Long storyId) {
     Story story = writer.get(storyId);
     Project project = story.getProject();
+    List<Sprint> open = sprintRepository.findOpen(List.of(project.getId()));
     return new StoryDetailResponse(
         StoryResponse.from(story),
         ProjectResponse.from(project),
-        activeSprint(project).map(SprintResponse::from).orElse(null),
+        open.stream().filter(Sprint::isActive).findFirst().map(SprintResponse::from).orElse(null),
+        open.stream().map(SprintResponse::from).toList(),
+        story.getSprint() == null ? null : SprintResponse.from(story.getSprint()),
         memberRepository.findUsers(project.getWorkspace().getId()).stream()
             .map(UserResponse::from)
             .toList());
@@ -220,13 +222,13 @@ public class StoryService {
   /** Back to the end of its column, or to the backlog if its sprint is over. */
   @Transactional
   public Story restore(Long storyId) {
+    projectRepository.lockOfStory(storyId);
     Story story =
         storyRepository
             .findAnyForMember(storyId, currentUser.username())
             // A discarded proposal does not come back.
             .filter(found -> !found.isProposal())
             .orElseThrow(() -> new NotFoundException("Story", storyId));
-    writer.lock(story);
     if (story.getArchivedAt() != null) {
       changeLog.record(
           changeLog.author(), story, ChangeType.RESTORED, writer.restore(story));
@@ -271,15 +273,18 @@ public class StoryService {
     return story;
   }
 
-  /** Nothing in the backlog is started: starting a story brings it to the active sprint. */
+  /** Only the active sprint has columns: starting a story brings it there. */
   private Sprint sprintFor(Story story, StoryStatus status) {
-    return story.getSprint() == null && status != StoryStatus.TODO
-        ? activeSprint(story.getProject()).orElse(null)
-        : story.getSprint();
-  }
-
-  private Optional<Sprint> activeSprint(Project project) {
-    return sprintRepository.findByProjectIdAndStatus(project.getId(), SprintStatus.ACTIVE);
+    Sprint sprint = story.getSprint();
+    if (status == StoryStatus.TODO || (sprint != null && sprint.isActive())) {
+      return sprint;
+    }
+    return sprintRepository
+        .findByProjectIdAndStatus(story.getProject().getId(), SprintStatus.ACTIVE)
+        .orElseThrow(
+            () ->
+                new ConflictException(
+                    "The project has no active sprint. A person has to start one first."));
   }
 
   private AppUser member(Project project, Long userId) {
@@ -288,10 +293,16 @@ public class StoryService {
         .orElseThrow(() -> new NotFoundException("User", userId));
   }
 
-  private Sprint sprint(Project project, Long sprintId) {
-    return sprintRepository
-        .findByIdAndProjectId(sprintId, project.getId())
-        .orElseThrow(() -> new NotFoundException("Sprint", sprintId));
+  private Sprint openSprint(Project project, Long sprintId) {
+    Sprint sprint =
+        sprintRepository
+            .findByIdAndProjectId(sprintId, project.getId())
+            .orElseThrow(() -> new NotFoundException("Sprint", sprintId));
+    if (sprint.isClosed()) {
+      throw new ConflictException(
+          "%s is finished, so it cannot get stories".formatted(sprint.getName()));
+    }
+    return sprint;
   }
 
   private static Long id(AppUser user) {

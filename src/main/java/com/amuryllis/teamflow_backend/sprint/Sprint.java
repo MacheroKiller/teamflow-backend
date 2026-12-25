@@ -2,19 +2,12 @@ package com.amuryllis.teamflow_backend.sprint;
 
 import com.amuryllis.teamflow_backend.project.Project;
 import com.amuryllis.teamflow_backend.sprint.enums.SprintStatus;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
+import com.amuryllis.teamflow_backend.story.Story;
+import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.Getter;
 
 @Entity
@@ -43,8 +36,22 @@ public class Sprint {
   @Column(name = "ends_on")
   private LocalDate endsOn;
 
+  /** Null when it has none. */
+  @Column(length = 500)
+  private String goal;
+
   @Column(name = "created_at", nullable = false)
   private OffsetDateTime createdAt;
+
+  /** Null until it is closed. */
+  @Column(name = "finished_at")
+  private OffsetDateTime finishedAt;
+
+  @ElementCollection
+  @CollectionTable(
+      name = "sprint_unfinished_stories",
+      joinColumns = @JoinColumn(name = "sprint_id"))
+  private List<UnfinishedStory> unfinished = new ArrayList<>();
 
   protected Sprint() {}
 
@@ -53,5 +60,31 @@ public class Sprint {
     this.name = name;
     this.status = status;
     this.createdAt = OffsetDateTime.now();
+  }
+
+  public boolean isActive() {
+    return status == SprintStatus.ACTIVE;
+  }
+
+  /** It cannot change any more, nor can its stories. */
+  public boolean isClosed() {
+    return status == SprintStatus.CLOSED;
+  }
+
+  void edit(String name, String goal, LocalDate startsOn, LocalDate endsOn) {
+    this.name = name;
+    this.goal = goal;
+    this.startsOn = startsOn;
+    this.endsOn = endsOn;
+  }
+
+  void start() {
+    this.status = SprintStatus.ACTIVE;
+  }
+
+  void finish(List<Story> unfinished) {
+    unfinished.forEach(story -> this.unfinished.add(new UnfinishedStory(story)));
+    this.status = SprintStatus.CLOSED;
+    this.finishedAt = OffsetDateTime.now();
   }
 }

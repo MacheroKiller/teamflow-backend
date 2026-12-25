@@ -9,7 +9,9 @@ import com.amuryllis.teamflow_backend.project.dto.ProjectOverviewResponse;
 import com.amuryllis.teamflow_backend.sprint.SprintService;
 import com.amuryllis.teamflow_backend.sprint.dto.SprintReportResponse.ReportStory;
 import com.amuryllis.teamflow_backend.sprint.dto.SprintResponse;
+import com.amuryllis.teamflow_backend.sprint.enums.SprintStatus;
 import java.util.List;
+import java.util.stream.Stream;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpTool.McpAnnotations;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -46,10 +48,12 @@ class ProjectTools {
       title = "List projects",
       description =
           """
-          Lists the projects that you can see, each with its active sprint and its members. Use it \
-          first in every conversation: the other tools need the ids that it gives, and an id must \
-          never be guessed. The member with isYou is the person you work for, so "me" and "my \
-          stories" are theirs. A project without activeSprint only has a backlog.""",
+          Lists the projects that you can see, each with its active sprint, its planned sprints and \
+          its members. Use it first in every conversation: the other tools need the ids that it \
+          gives, and an id must never be guessed. The member with isYou is the person you work for, \
+          so "me" and "my stories" are theirs. The board shows activeSprint. plannedSprints have not \
+          started: their stories wait there until a person starts them. A project without any of \
+          them only has a backlog.""",
       annotations =
           @McpAnnotations(
               title = "List projects",
@@ -77,7 +81,9 @@ class ProjectTools {
           Tells how a sprint is going: how many stories are to do, in progress and done, in total \
           and for each person, and which ones are pending and done. Use it for a summary of the \
           sprint, a daily update or "how are we doing", instead of counting stories yourself. \
-          Proposals and archived stories do not count. Each list brings 20 stories at most; \
+          Proposals and archived stories do not count. Of a planned sprint, it tells what is ready \
+          to start. Of a closed one, pending is what it left unfinished, as it was then: those \
+          stories went on somewhere else. Each list brings 20 stories at most; \
           morePending and moreDone say how many are missing, and list_stories gives them.""",
       annotations =
           @McpAnnotations(
@@ -93,7 +99,12 @@ class ProjectTools {
     return new SprintReportResult(
         report.project().name(),
         new SprintReportResult.Sprint(
-            sprint.id(), sprint.name(), sprint.startsOn(), sprint.endsOn(), sprint.status()),
+            sprint.id(),
+            sprint.name(),
+            sprint.goal(),
+            sprint.startsOn(),
+            sprint.endsOn(),
+            sprint.status()),
         report.totals(),
         report.byAssignee().stream()
             .map(
@@ -113,14 +124,11 @@ class ProjectTools {
   }
 
   private ProjectsResult.Project project(ProjectOverviewResponse found) {
-    SprintResponse sprint = found.sprint();
     return new ProjectsResult.Project(
         found.project().id(),
         found.project().name(),
-        sprint == null
-            ? null
-            : new ProjectsResult.ActiveSprint(
-                sprint.id(), sprint.name(), sprint.startsOn(), sprint.endsOn()),
+        sprints(found, SprintStatus.ACTIVE).findFirst().orElse(null),
+        sprints(found, SprintStatus.PLANNED).toList(),
         found.members().stream()
             .map(
                 member ->
@@ -129,6 +137,16 @@ class ProjectTools {
                         member.displayName(),
                         member.username().equals(currentUser.username()) ? true : null))
             .toList());
+  }
+
+  private static Stream<ProjectsResult.Sprint> sprints(
+      ProjectOverviewResponse found, SprintStatus status) {
+    return found.openSprints().stream()
+        .filter(sprint -> sprint.status() == status)
+        .map(
+            sprint ->
+                new ProjectsResult.Sprint(
+                    sprint.id(), sprint.name(), sprint.goal(), sprint.startsOn(), sprint.endsOn()));
   }
 
   private List<SprintReportResult.Item> first(List<ReportStory> stories) {

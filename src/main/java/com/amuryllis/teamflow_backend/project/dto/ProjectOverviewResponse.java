@@ -4,6 +4,6 @@ import com.amuryllis.teamflow_backend.sprint.dto.SprintResponse;
 import com.amuryllis.teamflow_backend.user.dto.UserResponse;
 import java.util.List;
 
-/** A project with the ids that are needed to work on it. `sprint` is the active one, or null. */
+/** A project with the ids that are needed to work on it. The active sprint comes first. */
 public record ProjectOverviewResponse(
-    ProjectResponse project, SprintResponse sprint, List<UserResponse> members) {}
+    ProjectResponse project, List<SprintResponse> openSprints, List<UserResponse> members) {}

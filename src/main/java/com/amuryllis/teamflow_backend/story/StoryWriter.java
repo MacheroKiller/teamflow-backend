@@ -6,7 +6,6 @@ import com.amuryllis.teamflow_backend.error.ConflictException;
 import com.amuryllis.teamflow_backend.error.NotFoundException;
 import com.amuryllis.teamflow_backend.project.ProjectRepository;
 import com.amuryllis.teamflow_backend.sprint.Sprint;
-import com.amuryllis.teamflow_backend.sprint.enums.SprintStatus;
 import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
 import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
@@ -48,10 +47,14 @@ class StoryWriter {
         .orElseThrow(() -> new NotFoundException("Story", id));
   }
 
+  /** The story as the previous change left it: it is read once the project is locked. */
   Story getToChange(Long id) {
-    Story story = lock(get(id));
-    if (story.getArchivedAt() != null) {
-      throw new NotFoundException("Story", id);
+    projectRepository.lockOfStory(id);
+    Story story = get(id);
+    if (isInClosedSprint(story)) {
+      throw new ConflictException(
+          "Story #%d belongs to %s, which is finished, so it cannot change."
+              .formatted(story.getRef(), story.getSprint().getName()));
     }
     return story;
   }
@@ -66,35 +69,69 @@ class StoryWriter {
     return story;
   }
 
-  /** The story as the previous change left it, which may have ended while this one waited. */
-  Story lock(Story story) {
-    projectRepository.lock(story.getProject().getId());
-    entityManager.refresh(story);
-    return story;
+  static boolean isInClosedSprint(Story story) {
+    return story.getSprint() != null && story.getSprint().isClosed();
   }
 
-  /** What changes when the story goes to that place. Empty when it was already there. */
+  /**
+   * What changes when the story goes to that place. Empty when it was already there. Only the
+   * active sprint has columns: anywhere else, every story is TODO.
+   */
   List<FieldChange> put(
-      Story story, Sprint sprint, StoryStatus status, ToIntFunction<List<Long>> index) {
+      Story story, Sprint sprint, StoryStatus column, ToIntFunction<List<Long>> index) {
+    StoryStatus status = sprint != null && sprint.isActive() ? column : StoryStatus.TODO;
     Sprint oldSprint = story.getSprint();
     StoryStatus oldStatus = story.getStatus();
     int oldPosition = column(story, oldSprint, oldStatus).indexOf(story.getId());
 
-    List<Long> column = column(story, sprint, status);
-    column.remove(story.getId());
-    int position = index.applyAsInt(column);
+    List<Long> ids = column(story, sprint, status);
+    ids.remove(story.getId());
+    int position = index.applyAsInt(ids);
     if (status == oldStatus && sameId(sprint, oldSprint) && position == oldPosition) {
       return List.of();
     }
-    column.add(position, story.getId());
+    ids.add(position, story.getId());
 
     storyRepository.setPlace(story.getId(), sprint, status, OffsetDateTime.now());
-    for (int i = 0; i < column.size(); i++) {
-      storyRepository.setPosition(column.get(i), i);
+    for (int i = 0; i < ids.size(); i++) {
+      storyRepository.setPosition(ids.get(i), i);
     }
     // Those updates go straight to the database: read the story again.
     entityManager.refresh(story);
+    return changes(oldStatus, oldSprint, oldPosition, status, sprint, position);
+  }
 
+  /** Several stories to the end of a place that is not the board, without touching the others. */
+  List<List<FieldChange>> append(List<Story> stories, Sprint sprint) {
+    if (stories.isEmpty()) {
+      return List.of();
+    }
+    Long projectId = stories.getFirst().getProject().getId();
+    int position = storyRepository.findNextPosition(projectId, id(sprint), StoryStatus.TODO);
+    List<List<FieldChange>> all = new ArrayList<>();
+    for (Story story : stories) {
+      all.add(
+          changes(
+              story.getStatus(),
+              story.getSprint(),
+              story.getPosition(),
+              StoryStatus.TODO,
+              sprint,
+              position));
+      storyRepository.setPlace(story.getId(), sprint, StoryStatus.TODO, OffsetDateTime.now());
+      storyRepository.setPosition(story.getId(), position++);
+      entityManager.refresh(story);
+    }
+    return all;
+  }
+
+  private static List<FieldChange> changes(
+      StoryStatus oldStatus,
+      Sprint oldSprint,
+      int oldPosition,
+      StoryStatus status,
+      Sprint sprint,
+      int position) {
     return List.of(
         FieldChange.of(FieldChange.STATUS, oldStatus, status),
         FieldChange.named(
@@ -107,10 +144,8 @@ class StoryWriter {
     story.restore();
     storyRepository.saveAndFlush(story);
 
-    Sprint sprint = story.getSprint();
-    return sprint != null && sprint.getStatus() == SprintStatus.ACTIVE
-        ? put(story, sprint, story.getStatus(), List::size)
-        : put(story, null, StoryStatus.TODO, List::size);
+    Sprint sprint = isInClosedSprint(story) ? null : story.getSprint();
+    return put(story, sprint, story.getStatus(), List::size);
   }
 
   /** The ids of a column in order. Without a sprint, the ones of the backlog. */

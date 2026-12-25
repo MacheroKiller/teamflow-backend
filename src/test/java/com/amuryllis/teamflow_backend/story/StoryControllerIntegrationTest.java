@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.amuryllis.teamflow_backend.auth.dto.LoginResponse;
 import com.amuryllis.teamflow_backend.project.Project;
 import com.amuryllis.teamflow_backend.project.ProjectRepository;
+import com.amuryllis.teamflow_backend.sprint.Sprint;
+import com.amuryllis.teamflow_backend.sprint.SprintRepository;
+import com.amuryllis.teamflow_backend.sprint.enums.SprintStatus;
 import com.amuryllis.teamflow_backend.story.dto.StoryResponse;
 import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
 import com.amuryllis.teamflow_backend.user.AppUser;
@@ -43,6 +46,7 @@ class StoryControllerIntegrationTest {
   @Autowired private ProjectRepository projectRepository;
 
   @Autowired private StoryRepository storyRepository;
+  @Autowired private SprintRepository sprintRepository;
 
   @Autowired private AppUserRepository appUserRepository;
 
@@ -58,6 +62,7 @@ class StoryControllerIntegrationTest {
     Workspace workspace = workspaceRepository.save(new Workspace("Test Workspace"));
     Project project = projectRepository.save(new Project(workspace, "Test Project"));
     this.projectId = project.getId();
+    sprintRepository.save(new Sprint(project, "Sprint 1", SprintStatus.ACTIVE));
 
     String uniqueUsername = "test-user-" + UUID.randomUUID();
     AppUser user =
