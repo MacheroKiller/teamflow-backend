@@ -66,7 +66,10 @@ public class TokenService {
     return found.map(
         usable ->
             ApiAuthentication.personalToken(
-                usable.getUser().getUsername(), usable.getId(), usable.getScope()));
+                usable.getUser().getUsername(),
+                usable.getId(),
+                usable.getScope(),
+                usable.getKind()));
   }
 
   @Transactional(readOnly = true)

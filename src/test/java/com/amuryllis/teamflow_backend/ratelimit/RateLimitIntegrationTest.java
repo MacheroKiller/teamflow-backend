@@ -47,6 +47,21 @@ class RateLimitIntegrationTest extends ApiTest {
   }
 
   @Test
+  void anAssistantHasTheSameLimitInTheMcp() {
+    String claude = token(person("maya").session(), "ASSISTANT", "Claude");
+    String list = "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}";
+    String[] accept = {"Accept", "application/json, text/event-stream"};
+
+    for (int i = 0; i < 3; i++) {
+      assertThat(call(HttpMethod.POST, "/api/mcp", list, claude, accept).status()).isEqualTo(200);
+    }
+
+    Answer rejected = call(HttpMethod.POST, "/api/mcp", list, claude, accept);
+    assertThat(rejected.status()).isEqualTo(429);
+    assertThat(rejected.headers().getFirst("Retry-After")).isNotNull();
+  }
+
+  @Test
   void sessionsAreLimitedByUser() {
     Person bob = person("bob");
     IntStream.range(0, 5).forEach(i -> get("/api/v1/me", alice.session()));

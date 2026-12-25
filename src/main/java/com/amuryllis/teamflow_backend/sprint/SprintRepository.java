@@ -1,6 +1,8 @@
 package com.amuryllis.teamflow_backend.sprint;
 
 import com.amuryllis.teamflow_backend.sprint.enums.SprintStatus;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -11,6 +13,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface SprintRepository extends JpaRepository<Sprint, Long> {
   Optional<Sprint> findByProjectIdAndStatus(Long projectId, SprintStatus status);
+
+  List<Sprint> findByProjectIdInAndStatus(Collection<Long> projectIds, SprintStatus status);
 
   Optional<Sprint> findByIdAndProjectId(Long id, Long projectId);
 

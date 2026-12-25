@@ -35,6 +35,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
   private static final String TOKENS = "/api/v1/tokens";
+  private static final String MCP = "/api/mcp";
 
   private final ApiErrorWriter errorWriter;
 
@@ -84,6 +85,9 @@ public class SecurityConfig {
                     // A stolen token must not be able to make others that outlive it.
                     .requestMatchers(TOKENS, TOKENS + "/**")
                     .hasAuthority(ApiAuthentication.SESSION)
+                    // Everything there is a POST: each tool asks for the permission to write.
+                    .requestMatchers(MCP, MCP + "/**")
+                    .hasAuthority(ApiAuthentication.ASSISTANT)
                     .requestMatchers(HttpMethod.GET)
                     .hasAuthority(ApiAuthentication.READ)
                     .requestMatchers(HttpMethod.HEAD)
@@ -108,6 +112,13 @@ public class SecurityConfig {
 
   private AccessDeniedHandler forbidden() {
     return (request, response, exception) -> {
+      if (request.getRequestURI().startsWith(MCP)) {
+        errorWriter.write(
+            response,
+            HttpStatus.FORBIDDEN,
+            "Only the token of an AI assistant works here. Create one in TeamFlow, under API tokens.");
+        return;
+      }
       boolean isTokens = request.getRequestURI().startsWith(TOKENS);
       boolean isPersonalToken =
           SecurityContextHolder.getContext().getAuthentication() instanceof ApiAuthentication who
