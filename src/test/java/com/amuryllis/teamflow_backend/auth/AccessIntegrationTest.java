@@ -167,7 +167,7 @@ class AccessIntegrationTest {
     Story story = storyRepository.findById(bob.story().getId()).orElseThrow();
     assertThat(story.getStatus()).isEqualTo(bob.story().getStatus());
     assertThat(story.getAssignee()).isNull();
-    assertThat(storyRepository.findByProjectId(bob.project().getId())).hasSize(1);
+    assertThat(storyRepository.findBacklog(bob.project().getId())).hasSize(1);
     assertThat(projectRepository.findAll())
         .filteredOn(project -> project.getWorkspace().getId().equals(bob.workspace().getId()))
         .hasSize(1);

@@ -100,6 +100,23 @@ public abstract class ApiTest {
     call(HttpMethod.PATCH, "/api/v1/stories/" + story + "/status", body, owner.session());
   }
 
+  /** The value of a new token that can read and write. */
+  protected String token(String session, String kind, String name) {
+    String body =
+        """
+        {"kind": "%s", "name": "%s", "scope": "READ_WRITE", "expiresInDays": 1}
+        """
+            .formatted(kind, name);
+    return post("/api/v1/tokens", body, session).body().get("token").asString();
+  }
+
+  /** Another session of the workspace of somebody else. */
+  protected String colleagueSession(String name, Person of) {
+    AppUser user = user(name);
+    join(user, of.workspace());
+    return jwtService.generateToken(user.getUsername());
+  }
+
   protected Answer get(String uri, String token) {
     return call(HttpMethod.GET, uri, null, token);
   }

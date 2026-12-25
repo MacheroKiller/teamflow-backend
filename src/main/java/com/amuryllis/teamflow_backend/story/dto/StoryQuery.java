@@ -19,6 +19,11 @@ public record StoryQuery(
             description = "true lists only the archived ones, the last archived first")
         Boolean archived,
     @Schema(
+            example = "false",
+            defaultValue = "false",
+            description = "true lists only the proposals of assistants that wait for a person")
+        Boolean proposed,
+    @Schema(
             example = "payment",
             description = "Text of the title or the description, or the number of a story")
         @Size(max = 100)

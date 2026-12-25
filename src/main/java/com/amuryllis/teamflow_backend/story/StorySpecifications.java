@@ -41,6 +41,9 @@ final class StorySpecifications {
       List<Predicate> all = new ArrayList<>();
       boolean isArchived = Boolean.TRUE.equals(filters.archived());
       all.add(isArchived ? story.get("archivedAt").isNotNull() : story.get("archivedAt").isNull());
+      boolean isProposed = Boolean.TRUE.equals(filters.proposed());
+      all.add(
+          isProposed ? story.get("proposedBy").isNotNull() : story.get("proposedBy").isNull());
       if (filters.projectId() != null) {
         all.add(cb.equal(story.get("project").get("id"), filters.projectId()));
       }

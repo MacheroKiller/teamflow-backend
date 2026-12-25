@@ -53,6 +53,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return answer(HttpStatus.CONFLICT, ex.getMessage(), List.of());
   }
 
+  @ExceptionHandler(ForbiddenException.class)
+  public ResponseEntity<Object> forbidden(ForbiddenException ex) {
+    return answer(HttpStatus.FORBIDDEN, ex.getMessage(), List.of());
+  }
+
   @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
   public ResponseEntity<Object> changedMeanwhile(ObjectOptimisticLockingFailureException ex) {
     return answer(

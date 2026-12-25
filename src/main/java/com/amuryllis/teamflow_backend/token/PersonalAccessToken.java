@@ -1,5 +1,6 @@
 package com.amuryllis.teamflow_backend.token;
 
+import com.amuryllis.teamflow_backend.token.enums.TokenKind;
 import com.amuryllis.teamflow_backend.token.enums.TokenScope;
 import com.amuryllis.teamflow_backend.user.AppUser;
 import jakarta.persistence.Column;
@@ -42,6 +43,10 @@ public class PersonalAccessToken {
   @Column(nullable = false, length = 20)
   private TokenScope scope;
 
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
+  private TokenKind kind;
+
   @Column(name = "created_at", nullable = false)
   private OffsetDateTime createdAt;
 
@@ -62,12 +67,14 @@ public class PersonalAccessToken {
       String tokenHash,
       String lastCharacters,
       TokenScope scope,
+      TokenKind kind,
       int expiresInDays) {
     this.user = user;
     this.name = name;
     this.tokenHash = tokenHash;
     this.lastCharacters = lastCharacters;
     this.scope = scope;
+    this.kind = kind;
     this.createdAt = OffsetDateTime.now();
     this.expiresAt = this.createdAt.plusDays(expiresInDays);
   }

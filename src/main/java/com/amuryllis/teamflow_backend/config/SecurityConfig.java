@@ -68,7 +68,8 @@ public class SecurityConfig {
         .authorizeHttpRequests(
             // The error page runs without the token: protected, every 400 or 404 became a 401.
             auth ->
-                auth.dispatcherTypeMatchers(DispatcherType.ERROR)
+                // The end of an open board (ASYNC) does too, and its start was already checked.
+                auth.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC)
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/auth/login")
                     .permitAll()
