@@ -3,10 +3,12 @@ package com.amuryllis.teamflow_backend.story;
 import com.amuryllis.teamflow_backend.project.Project;
 import com.amuryllis.teamflow_backend.sprint.Sprint;
 import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
+import com.amuryllis.teamflow_backend.token.PersonalAccessToken;
 import com.amuryllis.teamflow_backend.user.AppUser;
 import jakarta.persistence.*;
 import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
+import java.util.UUID;
 import lombok.Getter;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Generated;
@@ -49,6 +51,15 @@ public class Story {
   @Column(nullable = false)
   private long version;
 
+  /** The assistant that proposes it. Null once a person accepts it, and in any other story. */
+  // Its name is told with the story, outside the transaction, and few stories have one.
+  @ManyToOne(fetch = FetchType.EAGER)
+  @JoinColumn(name = "proposed_by_token_id")
+  private PersonalAccessToken proposedBy;
+
+  @Column(name = "proposed_batch_id")
+  private UUID proposedBatchId;
+
   @Column(name = "archived_at")
   private OffsetDateTime archivedAt;
 
@@ -83,6 +94,22 @@ public class Story {
   public void placeAt(Sprint sprint, int position) {
     this.sprint = sprint;
     this.position = position;
+  }
+
+  /** For a new story, before saving it. */
+  public void proposeBy(PersonalAccessToken token, UUID batchId) {
+    this.proposedBy = token;
+    this.proposedBatchId = batchId;
+  }
+
+  public boolean isProposal() {
+    return proposedBy != null;
+  }
+
+  public void accept() {
+    this.proposedBy = null;
+    this.proposedBatchId = null;
+    this.updatedAt = OffsetDateTime.now();
   }
 
   public void edit(String title, String description, AppUser assignee) {

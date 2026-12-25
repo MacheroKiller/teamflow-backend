@@ -1,6 +1,7 @@
 package com.amuryllis.teamflow_backend.board;
 
 import com.amuryllis.teamflow_backend.board.dto.BoardResponse;
+import com.amuryllis.teamflow_backend.change.ChangeRepository;
 import com.amuryllis.teamflow_backend.project.Project;
 import com.amuryllis.teamflow_backend.project.ProjectService;
 import com.amuryllis.teamflow_backend.project.dto.ProjectResponse;
@@ -25,16 +26,19 @@ public class BoardService {
   private final SprintRepository sprintRepository;
   private final StoryRepository storyRepository;
   private final WorkspaceMemberRepository memberRepository;
+  private final ChangeRepository changeRepository;
 
   public BoardService(
       ProjectService projectService,
       SprintRepository sprintRepository,
       StoryRepository storyRepository,
-      WorkspaceMemberRepository memberRepository) {
+      WorkspaceMemberRepository memberRepository,
+      ChangeRepository changeRepository) {
     this.projectService = projectService;
     this.sprintRepository = sprintRepository;
     this.storyRepository = storyRepository;
     this.memberRepository = memberRepository;
+    this.changeRepository = changeRepository;
   }
 
   @Transactional(readOnly = true)
@@ -51,6 +55,8 @@ public class BoardService {
 
   private BoardResponse response(Long projectId, Function<Sprint, List<Story>> stories) {
     Project project = projectService.get(projectId);
+    // Before the stories: a change in between is read twice, never missed.
+    long lastChange = changeRepository.findLastId(projectId);
     Sprint sprint =
         sprintRepository.findByProjectIdAndStatus(projectId, SprintStatus.ACTIVE).orElse(null);
 
@@ -60,6 +66,7 @@ public class BoardService {
         stories.apply(sprint).stream().map(StoryResponse::from).toList(),
         memberRepository.findUsers(project.getWorkspace().getId()).stream()
             .map(UserResponse::from)
-            .toList());
+            .toList(),
+        lastChange);
   }
 }

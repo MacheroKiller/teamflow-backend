@@ -97,6 +97,7 @@ public class TokenService {
                 hash(token),
                 token.substring(token.length() - 4),
                 request.scope(),
+                request.kind(),
                 request.expiresInDays()));
     return new NewTokenResponse(token, TokenResponse.from(saved));
   }

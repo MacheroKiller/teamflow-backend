@@ -1,8 +1,11 @@
 package com.amuryllis.teamflow_backend.story;
 
+import com.amuryllis.teamflow_backend.change.dto.ChangeResponse;
 import com.amuryllis.teamflow_backend.page.PageQuery;
 import com.amuryllis.teamflow_backend.page.PageResponse;
 import com.amuryllis.teamflow_backend.story.dto.StoryAssignRequest;
+import com.amuryllis.teamflow_backend.story.dto.StoryBatchRequest;
+import com.amuryllis.teamflow_backend.story.dto.StoryBatchResponse;
 import com.amuryllis.teamflow_backend.story.dto.StoryDetailResponse;
 import com.amuryllis.teamflow_backend.story.dto.StoryEditRequest;
 import com.amuryllis.teamflow_backend.story.dto.StoryMoveRequest;
@@ -15,6 +18,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.function.Function;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -55,11 +59,33 @@ public class StoryController {
     return storyService.detail(id);
   }
 
-  @Operation(summary = "Create a story", description = "It goes last in Todo, or in the backlog.")
+  @Operation(
+      summary = "Create a story",
+      description =
+          "It goes last in Todo, or in the backlog. When the token is of an assistant, it waits as a"
+              + " proposal.")
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public StoryResponse createStory(@Valid @RequestBody StoryRequest request) {
     return StoryResponse.from(storyService.create(request));
+  }
+
+  @Operation(
+      summary = "Create several stories",
+      description =
+          "Up to 20, all of them or none, in the order they come. When the token is of an assistant,"
+              + " they wait as proposals.")
+  @PostMapping("/batch")
+  @ResponseStatus(HttpStatus.CREATED)
+  public StoryBatchResponse createStories(@Valid @RequestBody StoryBatchRequest request) {
+    return storyService.createAll(request);
+  }
+
+  @Operation(summary = "See who changed a story", description = "The newest changes come first.")
+  @GetMapping("/{id}/history")
+  public PageResponse<ChangeResponse> getStoryHistory(
+      @Parameter(example = "42") @PathVariable Long id, @Valid @ParameterObject PageQuery page) {
+    return PageResponse.of(storyService.history(id, page), Function.identity());
   }
 
   @Operation(

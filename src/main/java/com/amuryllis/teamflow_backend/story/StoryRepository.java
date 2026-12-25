@@ -5,6 +5,7 @@ import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -53,14 +54,23 @@ public interface StoryRepository
       """)
   void setPlace(Long id, Sprint sprint, StoryStatus status, OffsetDateTime now);
 
-  /** The stories of a sprint for its report. */
+  /** The stories of a sprint for its report. The proposals do not count. */
   @Query(
       """
       select s from Story s left join fetch s.assignee
-      where s.sprint.id = :sprintId and s.archivedAt is null
+      where s.sprint.id = :sprintId and s.archivedAt is null and s.proposedBy is null
       order by s.position, s.id
       """)
   List<Story> findSprintWithAssignees(Long sprintId);
+
+  /** What is left to accept of what an assistant proposed in one request. */
+  @Query(
+      """
+      select s from Story s
+      where s.proposedBatchId = :batchId and s.archivedAt is null
+      order by s.position, s.id
+      """)
+  List<Story> findProposals(UUID batchId);
 
   /** Also the archived ones. */
   @Query(

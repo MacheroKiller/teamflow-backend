@@ -16,6 +16,8 @@ import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,7 +30,10 @@ public class OpenApiConfig {
   private static final String JSON = "application/json";
   /** In the order that somebody new needs them. */
   private static final List<String> TAGS =
-      List.of("Stories", "Sprints", "Projects", "Workspaces", "Tokens", "Session");
+      List.of("Stories", "Proposals", "Sprints", "Projects", "Workspaces", "Tokens", "Session");
+
+  private static final Predicate<String> IS_MOVE =
+      Pattern.compile("/stories/\\{id}/(status|position|place|archive)$").asPredicate();
 
   @Bean
   OpenAPI openApi() {
@@ -46,7 +51,11 @@ public class OpenApiConfig {
                     3. Press **Authorize** on this page to try the requests with your own data.
 
                     A token reaches the workspaces of its owner and nothing else. Each one can make
-                    120 requests per minute; past that, the answer is 429 with `Retry-After`."""))
+                    120 requests per minute; past that, the answer is 429 with `Retry-After`.
+
+                    What the token of an **AI assistant** creates is a proposal: it waits, apart from
+                    the reports, until a person accepts it in the web. Its changes to other stories
+                    apply at once, and a person can undo each whole request."""))
         // Relative: behind the proxy, the address that the backend sees is not the public one.
         .servers(List.of(new Server().url("/")))
         .components(
@@ -81,6 +90,7 @@ public class OpenApiConfig {
             (method, operation) -> {
               boolean isLogin = path.endsWith("/login");
               boolean isTokens = path.startsWith("/api/v1/tokens");
+              boolean isDecision = operation.getTags().contains("Proposals");
               boolean isWrite = method != PathItem.HttpMethod.GET;
               if (operation.getRequestBody() != null || operation.getParameters() != null) {
                 add(operation, 400, "A value is not valid", "Some values are not valid");
@@ -98,6 +108,8 @@ public class OpenApiConfig {
                     403,
                     "Not allowed",
                     "A personal token cannot manage tokens. Do it from the web.");
+              } else if (isDecision) {
+                add(operation, 403, "Not allowed", "Only a person can do this, from the web");
               } else if (isWrite && !isLogin) {
                 add(operation, 403, "Not allowed", "This token can only read");
               }
@@ -114,6 +126,23 @@ public class OpenApiConfig {
                     409,
                     "Somebody else changed it first",
                     "Somebody else changed it first. Read it again before saving.");
+              }
+              if (path.endsWith("/discard")) {
+                add(
+                    operation,
+                    409,
+                    "It is not a proposal any more",
+                    "Somebody accepted story #12 first. It can be archived.");
+              }
+              if (path.endsWith("/undo")) {
+                add(operation, 409, "Nothing to undo", "This request was already undone");
+              }
+              if (IS_MOVE.test(path)) {
+                add(
+                    operation,
+                    409,
+                    "It is still a proposal",
+                    "Story #12 is a proposal. A person has to accept it first.");
               }
               if (isTokens && method == PathItem.HttpMethod.POST) {
                 add(
@@ -133,6 +162,7 @@ public class OpenApiConfig {
   private static String notFoundExample(String path) {
     return switch (path.split("/")[3]) {
       case "tokens" -> "Token 7 does not exist";
+      case "batches" -> "Batch 6f1c1c1e-0d8e-4a55-9a37-0a7c3b1f7a52 does not exist";
       case "workspaces" -> "Workspace 1 does not exist";
       case "projects" -> "Project 1 does not exist";
       case "sprints" -> "Sprint 14 does not exist";

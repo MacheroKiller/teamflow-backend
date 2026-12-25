@@ -19,6 +19,8 @@ public record StoryResponse(
         Integer ref,
     @Schema(example = "14", description = "Null while it is in the backlog") Long sprintId,
     @Schema(example = "2", description = "Send it back when editing") long version,
+    @Schema(description = "Null unless it is a proposal that waits for a person")
+        ProposalResponse proposal,
     @Schema(
             example = "null",
             nullable = true,
@@ -38,6 +40,7 @@ public record StoryResponse(
         story.getRef(),
         story.getSprint() != null ? story.getSprint().getId() : null,
         story.getVersion(),
+        ProposalResponse.from(story),
         story.getArchivedAt());
   }
 }

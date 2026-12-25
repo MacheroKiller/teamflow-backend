@@ -1,6 +1,12 @@
 package com.amuryllis.teamflow_backend.story;
 
 import com.amuryllis.teamflow_backend.auth.CurrentUser;
+import com.amuryllis.teamflow_backend.change.Author;
+import com.amuryllis.teamflow_backend.change.ChangeLog;
+import com.amuryllis.teamflow_backend.change.ChangeRepository;
+import com.amuryllis.teamflow_backend.change.FieldChange;
+import com.amuryllis.teamflow_backend.change.dto.ChangeResponse;
+import com.amuryllis.teamflow_backend.change.enums.ChangeType;
 import com.amuryllis.teamflow_backend.error.NotFoundException;
 import com.amuryllis.teamflow_backend.page.PageQuery;
 import com.amuryllis.teamflow_backend.project.Project;
@@ -11,6 +17,8 @@ import com.amuryllis.teamflow_backend.sprint.Sprint;
 import com.amuryllis.teamflow_backend.sprint.SprintRepository;
 import com.amuryllis.teamflow_backend.sprint.dto.SprintResponse;
 import com.amuryllis.teamflow_backend.sprint.enums.SprintStatus;
+import com.amuryllis.teamflow_backend.story.dto.StoryBatchRequest;
+import com.amuryllis.teamflow_backend.story.dto.StoryBatchResponse;
 import com.amuryllis.teamflow_backend.story.dto.StoryDetailResponse;
 import com.amuryllis.teamflow_backend.story.dto.StoryEditRequest;
 import com.amuryllis.teamflow_backend.story.dto.StoryQuery;
@@ -20,12 +28,11 @@ import com.amuryllis.teamflow_backend.story.enums.StoryStatus;
 import com.amuryllis.teamflow_backend.user.AppUser;
 import com.amuryllis.teamflow_backend.user.dto.UserResponse;
 import com.amuryllis.teamflow_backend.workspace.WorkspaceMemberRepository;
-import jakarta.persistence.EntityManager;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.ToIntFunction;
+import java.util.stream.Stream;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -41,7 +48,9 @@ public class StoryService {
   private final SprintRepository sprintRepository;
   private final WorkspaceMemberRepository memberRepository;
   private final CurrentUser currentUser;
-  private final EntityManager entityManager;
+  private final ChangeRepository changeRepository;
+  private final ChangeLog changeLog;
+  private final StoryWriter writer;
 
   public StoryService(
       StoryRepository storyRepository,
@@ -50,14 +59,18 @@ public class StoryService {
       SprintRepository sprintRepository,
       WorkspaceMemberRepository memberRepository,
       CurrentUser currentUser,
-      EntityManager entityManager) {
+      ChangeRepository changeRepository,
+      ChangeLog changeLog,
+      StoryWriter writer) {
     this.storyRepository = storyRepository;
     this.projectService = projectService;
     this.projectRepository = projectRepository;
     this.sprintRepository = sprintRepository;
     this.memberRepository = memberRepository;
     this.currentUser = currentUser;
-    this.entityManager = entityManager;
+    this.changeRepository = changeRepository;
+    this.changeLog = changeLog;
+    this.writer = writer;
   }
 
   /** The newest first; of the archived ones, the last that was archived. */
@@ -78,25 +91,54 @@ public class StoryService {
         page.pageable(sort));
   }
 
+  /** What an assistant creates is always a proposal. */
   @Transactional
   public Story create(StoryRequest request) {
-    Project project = projectService.get(request.projectId());
-    Sprint sprint = request.sprintId() == null ? null : sprint(project, request.sprintId());
+    var item =
+        new StoryBatchRequest.Item(request.title(), request.description(), request.assigneeId());
+    return create(changeLog.author(), request.projectId(), request.sprintId(), List.of(item))
+        .getFirst();
+  }
 
-    Story story = new Story(project, request.title().strip(), request.description());
-    if (request.assigneeId() != null) {
-      story.assignTo(member(project, request.assigneeId()));
+  /** All of them or none. */
+  @Transactional
+  public StoryBatchResponse createAll(StoryBatchRequest request) {
+    Author author = changeLog.author().inBatch();
+    return new StoryBatchResponse(
+        author.batchId(),
+        create(author, request.projectId(), request.sprintId(), request.stories()).stream()
+            .map(StoryResponse::from)
+            .toList());
+  }
+
+  private List<Story> create(
+      Author author, Long projectId, Long sprintId, List<StoryBatchRequest.Item> items) {
+    Project project = projectService.get(projectId);
+    Sprint sprint = sprintId == null ? null : sprint(project, sprintId);
+    projectRepository.lock(projectId);
+    int position = storyRepository.findColumn(projectId, sprintId, StoryStatus.TODO).size();
+
+    List<Story> created = new ArrayList<>();
+    for (StoryBatchRequest.Item item : items) {
+      Story story = new Story(project, item.title().strip(), item.description());
+      if (item.assigneeId() != null) {
+        story.assignTo(member(project, item.assigneeId()));
+      }
+      if (author.isAssistant()) {
+        story.proposeBy(author.token(), author.batchId());
+      }
+      story.placeAt(sprint, position++);
+      created.add(storyRepository.saveAndFlush(story));
+      changeLog.record(
+          author, story, author.isAssistant() ? ChangeType.PROPOSED : ChangeType.CREATED, List.of());
     }
-
-    projectRepository.lock(project.getId());
-    story.placeAt(sprint, column(story, sprint, StoryStatus.TODO).size());
-    return storyRepository.saveAndFlush(story);
+    return created;
   }
 
   /** Changes the column and leaves the story at its end, unless it was already there. */
   @Transactional
   public Story updateStatus(Long storyId, StoryStatus newStatus) {
-    Story story = get(storyId);
+    Story story = writer.getAcceptedToChange(storyId);
     return story.getStatus() == newStatus
         ? story
         : place(story, sprintFor(story, newStatus), newStatus, List::size);
@@ -105,7 +147,7 @@ public class StoryService {
   /** Goes right after `afterId`, first when it is null, or last if that story left the column. */
   @Transactional
   public Story move(Long storyId, StoryStatus status, Long afterId) {
-    Story story = get(storyId);
+    Story story = writer.getAcceptedToChange(storyId);
     return place(
         story,
         sprintFor(story, status),
@@ -120,7 +162,7 @@ public class StoryService {
   /** Leaves the story at the end of a column of a sprint, or of the backlog. */
   @Transactional
   public Story place(Long storyId, Long sprintId, StoryStatus status) {
-    Story story = get(storyId);
+    Story story = writer.getAcceptedToChange(storyId);
     Sprint sprint = sprintId == null ? null : sprint(story.getProject(), sprintId);
     boolean isStarted = sprint != null && status != null;
     return place(story, sprint, isStarted ? status : StoryStatus.TODO, List::size);
@@ -128,7 +170,7 @@ public class StoryService {
 
   @Transactional(readOnly = true)
   public StoryDetailResponse detail(Long storyId) {
-    Story story = get(storyId);
+    Story story = writer.get(storyId);
     Project project = story.getProject();
     return new StoryDetailResponse(
         StoryResponse.from(story),
@@ -139,22 +181,40 @@ public class StoryService {
             .toList());
   }
 
+  /** Who changed what, the newest first. Also of an archived story. */
+  @Transactional(readOnly = true)
+  public Page<ChangeResponse> history(Long storyId, PageQuery page) {
+    Story story =
+        storyRepository
+            .findAnyForMember(storyId, currentUser.username())
+            .orElseThrow(() -> new NotFoundException("Story", storyId));
+    return changeRepository.findHistory(story.getId(), page.pageable()).map(ChangeResponse::from);
+  }
+
   /** Rejects the edit when somebody else changed the story after it was read. */
   @Transactional
   public Story edit(Long storyId, StoryEditRequest request) {
-    Story story = get(storyId);
+    Story story = writer.getToChange(storyId);
     if (story.getVersion() != request.version()) {
       throw new ObjectOptimisticLockingFailureException(Story.class, storyId);
     }
     AppUser assignee =
         request.assigneeId() == null ? null : member(story.getProject(), request.assigneeId());
-    story.edit(request.title().strip(), request.description(), assignee);
-    return storyRepository.saveAndFlush(story);
+    return edit(story, request.title().strip(), request.description(), assignee);
+  }
+
+  @Transactional
+  public Story assign(Long storyId, Long assigneeId) {
+    Story story = writer.getToChange(storyId);
+    AppUser assignee = assigneeId == null ? null : member(story.getProject(), assigneeId);
+    return edit(story, story.getTitle(), story.getDescription(), assignee);
   }
 
   @Transactional
   public void archive(Long storyId) {
-    get(storyId).archive();
+    Story story = writer.getAcceptedToChange(storyId);
+    story.archive();
+    changeLog.record(changeLog.author(), story, ChangeType.ARCHIVED, List.of());
   }
 
   /** Back to the end of its column, or to the backlog if its sprint is over. */
@@ -163,41 +223,51 @@ public class StoryService {
     Story story =
         storyRepository
             .findAnyForMember(storyId, currentUser.username())
+            // A discarded proposal does not come back.
+            .filter(found -> !found.isProposal())
             .orElseThrow(() -> new NotFoundException("Story", storyId));
-    if (story.getArchivedAt() == null) {
-      return story;
+    writer.lock(story);
+    if (story.getArchivedAt() != null) {
+      changeLog.record(
+          changeLog.author(), story, ChangeType.RESTORED, writer.restore(story));
     }
-    story.restore();
-    storyRepository.saveAndFlush(story);
-
-    Sprint sprint = story.getSprint();
-    return sprint != null && sprint.getStatus() == SprintStatus.ACTIVE
-        ? place(story, sprint, story.getStatus(), List::size)
-        : place(story, null, StoryStatus.TODO, List::size);
+    return story;
   }
 
-  @Transactional
-  public Story assign(Long storyId, Long assigneeId) {
-    Story story = get(storyId);
-    story.assignTo(assigneeId == null ? null : member(story.getProject(), assigneeId));
-    return storyRepository.save(story);
+  private Story edit(Story story, String title, String description, AppUser assignee) {
+    AppUser previous = story.getAssignee();
+    List<FieldChange> changes =
+        Stream.of(
+                FieldChange.of(FieldChange.TITLE, story.getTitle(), title),
+                FieldChange.of(FieldChange.DESCRIPTION, story.getDescription(), description),
+                FieldChange.named(
+                    FieldChange.ASSIGNEE, id(previous), id(assignee), name(previous), name(assignee)))
+            .filter(FieldChange::differs)
+            .toList();
+    if (changes.isEmpty()) {
+      return story;
+    }
+    story.edit(title, description, assignee);
+    storyRepository.saveAndFlush(story);
+    changeLog.record(changeLog.author(), story, ChangeType.EDITED, changes);
+    return story;
   }
 
   private Story place(
       Story story, Sprint sprint, StoryStatus status, ToIntFunction<List<Long>> index) {
-    projectRepository.lock(story.getProject().getId());
-
-    List<Long> column = column(story, sprint, status);
-    column.remove(story.getId());
-    column.add(index.applyAsInt(column), story.getId());
-
-    storyRepository.setPlace(story.getId(), sprint, status, OffsetDateTime.now());
-    for (int position = 0; position < column.size(); position++) {
-      storyRepository.setPosition(column.get(position), position);
+    List<FieldChange> changes = writer.put(story, sprint, status, index);
+    if (!changes.isEmpty()) {
+      boolean isMoved =
+          changes.stream()
+              .anyMatch(
+                  change ->
+                      change.differs() && !change.field().equals(FieldChange.POSITION));
+      changeLog.record(
+          changeLog.author(),
+          story,
+          isMoved ? ChangeType.MOVED : ChangeType.REORDERED,
+          changes);
     }
-
-    // Those updates go straight to the database: read the story again.
-    entityManager.refresh(story);
     return story;
   }
 
@@ -212,12 +282,6 @@ public class StoryService {
     return sprintRepository.findByProjectIdAndStatus(project.getId(), SprintStatus.ACTIVE);
   }
 
-  private List<Long> column(Story story, Sprint sprint, StoryStatus status) {
-    return new ArrayList<>(
-        storyRepository.findColumn(
-            story.getProject().getId(), sprint == null ? null : sprint.getId(), status));
-  }
-
   private AppUser member(Project project, Long userId) {
     return memberRepository
         .findMember(project.getWorkspace().getId(), userId)
@@ -230,9 +294,11 @@ public class StoryService {
         .orElseThrow(() -> new NotFoundException("Sprint", sprintId));
   }
 
-  private Story get(Long id) {
-    return storyRepository
-        .findForMember(id, currentUser.username())
-        .orElseThrow(() -> new NotFoundException("Story", id));
+  private static Long id(AppUser user) {
+    return user == null ? null : user.getId();
+  }
+
+  private static String name(AppUser user) {
+    return user == null ? null : UserResponse.from(user).displayName();
   }
 }
