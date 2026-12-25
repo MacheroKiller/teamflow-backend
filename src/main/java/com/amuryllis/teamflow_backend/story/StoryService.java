@@ -1,5 +1,6 @@
 package com.amuryllis.teamflow_backend.story;
 
+import com.amuryllis.teamflow_backend.account.AccountLimits;
 import com.amuryllis.teamflow_backend.auth.CurrentUser;
 import com.amuryllis.teamflow_backend.change.Author;
 import com.amuryllis.teamflow_backend.change.ChangeLog;
@@ -51,6 +52,7 @@ public class StoryService {
   private final ChangeRepository changeRepository;
   private final ChangeLog changeLog;
   private final StoryWriter writer;
+  private final AccountLimits limits;
 
   public StoryService(
       StoryRepository storyRepository,
@@ -61,7 +63,8 @@ public class StoryService {
       CurrentUser currentUser,
       ChangeRepository changeRepository,
       ChangeLog changeLog,
-      StoryWriter writer) {
+      StoryWriter writer,
+      AccountLimits limits) {
     this.storyRepository = storyRepository;
     this.projectService = projectService;
     this.projectRepository = projectRepository;
@@ -71,6 +74,7 @@ public class StoryService {
     this.changeRepository = changeRepository;
     this.changeLog = changeLog;
     this.writer = writer;
+    this.limits = limits;
   }
 
   /** The newest first; of the archived ones, the last that was archived. */
@@ -115,8 +119,9 @@ public class StoryService {
       Author author, Long projectId, Long sprintId, List<StoryBatchRequest.Item> items) {
     Project project = projectService.get(projectId);
     projectRepository.lock(projectId);
+    limits.checkStories(project.getWorkspace().getId(), items.size());
     Sprint sprint = sprintId == null ? null : openSprint(project, sprintId);
-    int position = storyRepository.findNextPosition(projectId, sprintId, StoryStatus.TODO);
+    int position = writer.nextPosition(projectId, sprint);
 
     List<Story> created = new ArrayList<>();
     for (StoryBatchRequest.Item item : items) {
@@ -164,6 +169,10 @@ public class StoryService {
   public Story place(Long storyId, Long sprintId, StoryStatus status) {
     Story story = writer.getAcceptedToChange(storyId);
     Sprint sprint = sprintId == null ? null : openSprint(story.getProject(), sprintId);
+    if (sprint != null && !sprint.isActive()) {
+      boolean isThere = story.getSprint() != null && story.getSprint().getId().equals(sprintId);
+      return place(story, sprint, isThere ? story.getStatus() : StoryStatus.TODO, List::size);
+    }
     return place(story, sprint, status == null ? StoryStatus.TODO : status, List::size);
   }
 
@@ -273,10 +282,12 @@ public class StoryService {
     return story;
   }
 
-  /** Only the active sprint has columns: starting a story brings it there. */
+  /** Starting a story brings it to the active sprint, unless it already came started. */
   private Sprint sprintFor(Story story, StoryStatus status) {
     Sprint sprint = story.getSprint();
-    if (status == StoryStatus.TODO || (sprint != null && sprint.isActive())) {
+    if (status == StoryStatus.TODO
+        || status == story.getStatus()
+        || (sprint != null && sprint.isActive())) {
       return sprint;
     }
     return sprintRepository

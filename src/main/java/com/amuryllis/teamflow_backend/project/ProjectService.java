@@ -1,5 +1,6 @@
 package com.amuryllis.teamflow_backend.project;
 
+import com.amuryllis.teamflow_backend.account.AccountLimits;
 import com.amuryllis.teamflow_backend.auth.CurrentUser;
 import com.amuryllis.teamflow_backend.change.ChangeLog;
 import com.amuryllis.teamflow_backend.change.ChangeRepository;
@@ -37,6 +38,7 @@ public class ProjectService {
   private final ChangeRepository changeRepository;
   private final ChangeLog changeLog;
   private final ApplicationEventPublisher events;
+  private final AccountLimits limits;
 
   public ProjectService(
       ProjectRepository projectRepository,
@@ -46,7 +48,8 @@ public class ProjectService {
       WorkspaceMemberRepository memberRepository,
       ChangeRepository changeRepository,
       ChangeLog changeLog,
-      ApplicationEventPublisher events) {
+      ApplicationEventPublisher events,
+      AccountLimits limits) {
     this.projectRepository = projectRepository;
     this.sprintRepository = sprintRepository;
     this.workspaceService = workspaceService;
@@ -55,6 +58,7 @@ public class ProjectService {
     this.changeRepository = changeRepository;
     this.changeLog = changeLog;
     this.events = events;
+    this.limits = limits;
   }
 
   /** Of every workspace of the user when `workspaceId` is null. */
@@ -96,7 +100,9 @@ public class ProjectService {
   /** It starts without sprints: a person creates the first one. */
   @Transactional
   public Project create(ProjectRequest request) {
+    currentUser.requireNotAssistant();
     Workspace workspace = workspaceService.get(request.workspaceId());
+    limits.checkProjects(workspace.getId());
 
     Project project = projectRepository.save(new Project(workspace, request.name().strip()));
     record(project, ChangeType.PROJECT_CREATED, List.of());
@@ -105,6 +111,7 @@ public class ProjectService {
 
   @Transactional
   public Project rename(Long id, String newName) {
+    currentUser.requireNotAssistant();
     projectRepository.lock(id);
     Project project = get(id);
     FieldChange name = FieldChange.of(FieldChange.NAME, project.getName(), newName.strip());

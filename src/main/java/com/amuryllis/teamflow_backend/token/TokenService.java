@@ -113,6 +113,11 @@ public class TokenService {
         .revoke();
   }
 
+  @Transactional
+  public void revokeAll() {
+    tokenRepository.revokeOwn(currentUser.username(), OffsetDateTime.now());
+  }
+
   /** A plain hash is enough: unlike a password, 256 random bits cannot be guessed. */
   private static String hash(String token) {
     try {

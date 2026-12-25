@@ -31,11 +31,26 @@ public class AppUser {
   @Column(name = "created_at", nullable = false)
   private OffsetDateTime createdAt;
 
+  /** Only the web sessions of this version work. */
+  @Column(name = "session_version", nullable = false)
+  private int sessionVersion;
+
   protected AppUser() {}
 
   public AppUser(String username, String passwordHash) {
     this.username = username;
     this.passwordHash = passwordHash;
     this.createdAt = OffsetDateTime.now();
+  }
+
+  public AppUser(String username, String displayName, String passwordHash) {
+    this(username, passwordHash);
+    this.displayName = displayName;
+  }
+
+  /** The sessions that were open stop working. */
+  public void changePassword(String newHash) {
+    this.passwordHash = newHash;
+    this.sessionVersion++;
   }
 }

@@ -54,10 +54,13 @@ public class TokenAuthFilter extends OncePerRequestFilter {
     if (TokenService.isPersonalToken(token)) {
       return tokenService.authenticate(token);
     }
-    // A session can outlive its user.
+    // A session can outlive its user, and must not outlive its password.
     return jwtService
-        .usernameOf(token)
-        .filter(appUserRepository::existsByUsername)
-        .map(ApiAuthentication::session);
+        .sessionOf(token)
+        .filter(
+            session ->
+                appUserRepository.existsByUsernameAndSessionVersion(
+                    session.username(), session.version()))
+        .map(session -> ApiAuthentication.session(session.username()));
   }
 }

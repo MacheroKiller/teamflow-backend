@@ -74,12 +74,12 @@ class StoryWriter {
   }
 
   /**
-   * What changes when the story goes to that place. Empty when it was already there. Only the
-   * active sprint has columns: anywhere else, every story is TODO.
+   * What changes when the story goes to that place. Empty when it was already there. In the backlog
+   * every story is TODO.
    */
   List<FieldChange> put(
       Story story, Sprint sprint, StoryStatus column, ToIntFunction<List<Long>> index) {
-    StoryStatus status = sprint != null && sprint.isActive() ? column : StoryStatus.TODO;
+    StoryStatus status = sprint == null ? StoryStatus.TODO : column;
     Sprint oldSprint = story.getSprint();
     StoryStatus oldStatus = story.getStatus();
     int oldPosition = column(story, oldSprint, oldStatus).indexOf(story.getId());
@@ -101,24 +101,28 @@ class StoryWriter {
     return changes(oldStatus, oldSprint, oldPosition, status, sprint, position);
   }
 
-  /** Several stories to the end of a place that is not the board, without touching the others. */
+  /**
+   * Several stories to the end of a planned sprint, where each one keeps its column for when it
+   * starts, or of the backlog, where all of them are TODO again.
+   */
   List<List<FieldChange>> append(List<Story> stories, Sprint sprint) {
     if (stories.isEmpty()) {
       return List.of();
     }
     Long projectId = stories.getFirst().getProject().getId();
-    int position = storyRepository.findNextPosition(projectId, id(sprint), StoryStatus.TODO);
+    int position = nextPosition(projectId, sprint);
     List<List<FieldChange>> all = new ArrayList<>();
     for (Story story : stories) {
+      StoryStatus status = sprint == null ? StoryStatus.TODO : story.getStatus();
       all.add(
           changes(
               story.getStatus(),
               story.getSprint(),
               story.getPosition(),
-              StoryStatus.TODO,
+              status,
               sprint,
               position));
-      storyRepository.setPlace(story.getId(), sprint, StoryStatus.TODO, OffsetDateTime.now());
+      storyRepository.setPlace(story.getId(), sprint, status, OffsetDateTime.now());
       storyRepository.setPosition(story.getId(), position++);
       entityManager.refresh(story);
     }
@@ -148,10 +152,22 @@ class StoryWriter {
     return put(story, sprint, story.getStatus(), List::size);
   }
 
+  /** Where a new story goes: the end of TODO on the board, and of the whole list anywhere else. */
+  int nextPosition(Long projectId, Sprint sprint) {
+    return storyRepository.findNextPosition(
+        projectId, id(sprint), listed(sprint, StoryStatus.TODO));
+  }
+
   /** The ids of a column in order. Without a sprint, the ones of the backlog. */
-  List<Long> column(Story story, Sprint sprint, StoryStatus status) {
+  private List<Long> column(Story story, Sprint sprint, StoryStatus status) {
     return new ArrayList<>(
-        storyRepository.findColumn(story.getProject().getId(), id(sprint), status));
+        storyRepository.findColumn(
+            story.getProject().getId(), id(sprint), listed(sprint, status)));
+  }
+
+  /** Null for every column: only the active sprint shows them apart. The rest is a single list. */
+  private static StoryStatus listed(Sprint sprint, StoryStatus status) {
+    return sprint != null && sprint.isActive() ? status : null;
   }
 
   private static boolean sameId(Sprint one, Sprint other) {

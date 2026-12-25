@@ -1,5 +1,6 @@
 package com.amuryllis.teamflow_backend.workspace;
 
+import com.amuryllis.teamflow_backend.account.AccountLimits;
 import com.amuryllis.teamflow_backend.auth.CurrentUser;
 import com.amuryllis.teamflow_backend.error.NotFoundException;
 import com.amuryllis.teamflow_backend.user.AppUser;
@@ -17,16 +18,19 @@ public class WorkspaceService {
   private final WorkspaceMemberRepository memberRepository;
   private final AppUserRepository appUserRepository;
   private final CurrentUser currentUser;
+  private final AccountLimits limits;
 
   public WorkspaceService(
       WorkspaceRepository workspaceRepository,
       WorkspaceMemberRepository memberRepository,
       AppUserRepository appUserRepository,
-      CurrentUser currentUser) {
+      CurrentUser currentUser,
+      AccountLimits limits) {
     this.workspaceRepository = workspaceRepository;
     this.memberRepository = memberRepository;
     this.appUserRepository = appUserRepository;
     this.currentUser = currentUser;
+    this.limits = limits;
   }
 
   @Transactional(readOnly = true)
@@ -44,6 +48,8 @@ public class WorkspaceService {
   /** The creator becomes its owner; otherwise nobody could open it. */
   @Transactional
   public Workspace create(String name) {
+    currentUser.requireNotAssistant();
+    limits.checkWorkspaces(currentUser.username());
     AppUser owner =
         appUserRepository
             .findByUsername(currentUser.username())

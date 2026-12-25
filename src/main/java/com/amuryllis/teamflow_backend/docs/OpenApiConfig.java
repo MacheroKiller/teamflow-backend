@@ -35,6 +35,10 @@ public class OpenApiConfig {
   private static final Predicate<String> IS_MOVE =
       Pattern.compile("/stories/\\{id}/(status|position|place|archive)$").asPredicate();
 
+  private static final Predicate<String> IS_CREATION =
+      Pattern.compile("/v1/(workspaces|projects|stories|stories/batch|projects/\\{id}/sprints)$")
+          .asPredicate();
+
   @Bean
   OpenAPI openApi() {
     return new OpenAPI()
@@ -53,10 +57,14 @@ public class OpenApiConfig {
                     A token reaches the workspaces of its owner and nothing else. Each one can make
                     120 requests per minute; past that, the answer is 429 with `Retry-After`.
 
+                    An account can keep 10 workspaces, 20 projects, 200 sprints and 5,000 stories in
+                    all the workspaces it owns; past that, the answer is 409.
+
                     What the token of an **AI assistant** creates is a proposal: it waits, apart from
                     the reports, until a person accepts it in the web. Its changes to other stories
-                    apply at once, and a person can undo each whole request. No token creates, starts,
-                    finishes or deletes a sprint: a person does it in the web."""))
+                    apply at once, and a person can undo each whole request. It cannot create or rename
+                    projects or workspaces. No token creates, starts, finishes or deletes a sprint: a
+                    person does it in the web."""))
         // Relative: behind the proxy, the address that the backend sees is not the public one.
         .servers(List.of(new Server().url("/")))
         .components(
@@ -90,20 +98,29 @@ public class OpenApiConfig {
         .forEach(
             (method, operation) -> {
               boolean isLogin = path.endsWith("/login");
+              boolean isSignUp = path.endsWith("/signup");
+              boolean isPassword = path.endsWith("/password");
+              boolean isMembers = path.contains("/members");
               boolean isTokens = path.startsWith("/api/v1/tokens");
               boolean isWrite = method != PathItem.HttpMethod.GET;
               boolean isSprint = operation.getTags().contains("Sprints") && isWrite;
-              boolean isDecision = isSprint || operation.getTags().contains("Proposals");
+              boolean isDecision =
+                  isSprint
+                      || isPassword
+                      || isMembers && isWrite
+                      || operation.getTags().contains("Proposals");
               if (operation.getRequestBody() != null || operation.getParameters() != null) {
                 add(operation, 400, "A value is not valid", "Some values are not valid");
               }
-              add(
-                  operation,
-                  401,
-                  "Not identified",
-                  isLogin
-                      ? "Wrong username or password"
-                      : "The token is missing, wrong, expired or revoked");
+              if (!isSignUp) {
+                add(
+                    operation,
+                    401,
+                    "Not identified",
+                    isLogin
+                        ? "Wrong username or password"
+                        : "The token is missing, wrong, expired or revoked");
+              }
               if (isTokens) {
                 add(
                     operation,
@@ -112,7 +129,7 @@ public class OpenApiConfig {
                     "A personal token cannot manage tokens. Do it from the web.");
               } else if (isDecision) {
                 add(operation, 403, "Not allowed", "Only a person can do this, from the web");
-              } else if (isWrite && !isLogin) {
+              } else if (isWrite && !isLogin && !isSignUp) {
                 add(operation, 403, "Not allowed", "This token can only read");
               }
               if (path.contains("{id}")) {
@@ -152,6 +169,26 @@ public class OpenApiConfig {
                     409,
                     "It is still a proposal, or its sprint is closed",
                     "Story #12 is a proposal. A person has to accept it first.");
+              }
+              if (isSignUp) {
+                add(operation, 409, "The username is taken", "The username maya is taken");
+              }
+              if (isMembers && method == PathItem.HttpMethod.POST) {
+                add(operation, 409, "It is already there", "tomas is already a member");
+              }
+              if (isMembers && method == PathItem.HttpMethod.DELETE) {
+                add(
+                    operation,
+                    409,
+                    "It is the last owner",
+                    "maya is the only owner, and a workspace cannot be left without one");
+              }
+              if (method == PathItem.HttpMethod.POST && IS_CREATION.test(path)) {
+                add(
+                    operation,
+                    409,
+                    "The account is full",
+                    "An account can have 20 projects at most, and there is no room for more.");
               }
               if (isTokens && method == PathItem.HttpMethod.POST) {
                 add(

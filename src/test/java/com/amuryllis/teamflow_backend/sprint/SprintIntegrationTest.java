@@ -112,6 +112,8 @@ class SprintIntegrationTest extends ApiTest {
     Long next = planned("Sprint 2");
     story(maya, "Already planned", "", next, null);
     story(maya, "Todo", "", maya.sprint(), null);
+    Long started = story(maya, "Started", "", maya.sprint(), null);
+    status(maya, started, "IN_PROGRESS");
     Person bob = person("bob");
 
     assertThat(finish(maya.sprint(), "{\"moveTo\": %d}".formatted(bob.sprint())).status())
@@ -119,12 +121,42 @@ class SprintIntegrationTest extends ApiTest {
     assertThat(finish(maya.sprint(), "{\"moveTo\": %d}".formatted(maya.sprint())).status())
         .isEqualTo(409);
     assertThat(finish(next, "{}").text()).contains("Sprint 2 is not active");
-    assertThat(board().get("stories")).as("nothing changed").hasSize(1);
+    assertThat(board().get("stories")).as("nothing changed").hasSize(2);
 
     finish(maya.sprint(), "{\"moveTo\": %d}".formatted(next));
     assertThat(stories(next).findValuesAsString("title"))
-        .containsExactly("Already planned", "Todo");
+        .containsExactly("Already planned", "Started", "Todo");
     assertThat(finish(maya.sprint(), "{}").text()).contains("Sprint 1 is not active");
+  }
+
+  @Test
+  void whatGoesToAnotherSprint_keepsItsColumn_untilItGoesToTheBacklog() {
+    Long next = planned("Sprint 2");
+    Long planned = story(maya, "Planned", "", next, null);
+    Long started = story(maya, "Started", "", maya.sprint(), null);
+    status(maya, started, "IN_PROGRESS");
+    finish(maya.sprint(), "{\"moveTo\": %d}".formatted(next));
+    assertThat(statusIn(next, started)).isEqualTo("IN_PROGRESS");
+
+    // One single order while it is planned, whatever the column of each one.
+    String uri = "/api/v1/stories/" + started;
+    patch(uri + "/position", "{\"status\": \"IN_PROGRESS\"}");
+    assertThat(stories(next).findValuesAsString("title")).containsExactly("Started", "Planned");
+    patch(uri + "/position", "{\"status\": \"IN_PROGRESS\", \"afterId\": %d}".formatted(planned));
+    assertThat(stories(next).findValuesAsString("title")).containsExactly("Planned", "Started");
+    post(uri + "/archive", null, maya.session());
+    post(uri + "/restore", null, maya.session());
+    patch(uri + "/place", "{\"sprintId\": %d}".formatted(next));
+    assertThat(statusIn(next, started)).isEqualTo("IN_PROGRESS");
+
+    start(next);
+    assertThat(statusIn(next, started)).isEqualTo("IN_PROGRESS");
+    assertThat(statusIn(next, planned)).isEqualTo("TODO");
+
+    Long third = planned("Sprint 3");
+    finish(next, "{\"moveTo\": %d}".formatted(third));
+    call(HttpMethod.DELETE, sprint(third), null, maya.session());
+    assertThat(backlog().findValuesAsString("status")).containsExactly("TODO", "TODO");
   }
 
   @Test
@@ -312,6 +344,16 @@ class SprintIntegrationTest extends ApiTest {
         "{\"projectId\": %d, \"sprintId\": %d, \"title\": \"%s\"}"
             .formatted(maya.project(), sprint, title),
         claude);
+  }
+
+  private String statusIn(Long sprint, Long story) {
+    return stories(sprint)
+        .valueStream()
+        .filter(found -> found.get("id").asLong() == story)
+        .findFirst()
+        .orElseThrow()
+        .get("status")
+        .asString();
   }
 
   private JsonNode board() {

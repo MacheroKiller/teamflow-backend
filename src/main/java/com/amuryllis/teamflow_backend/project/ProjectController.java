@@ -79,14 +79,16 @@ public class ProjectController {
     return PageResponse.of(projectService.history(id, page.pageable()), Function.identity());
   }
 
-  @Operation(summary = "Create a project", description = "It starts without sprints.")
+  @Operation(summary = "Create a project", description = "It starts without sprints. Not with the token of an AI assistant.")
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public ProjectResponse createProject(@Valid @RequestBody ProjectRequest request) {
     return ProjectResponse.from(projectService.create(request));
   }
 
-  @Operation(summary = "Rename a project")
+  @Operation(
+      summary = "Rename a project",
+      description = "Not with the token of an AI assistant.")
   @PutMapping("/{id}")
   public ProjectResponse renameProject(
       @Parameter(example = "1") @PathVariable Long id,

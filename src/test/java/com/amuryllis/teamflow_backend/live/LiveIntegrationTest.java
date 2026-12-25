@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpMethod;
 import org.springframework.test.context.TestPropertySource;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -120,6 +122,34 @@ class LiveIntegrationTest extends ApiTest {
     assertThat(output).doesNotContain("ERROR").doesNotContain("Exception");
   }
 
+  @Test
+  void whoLeavesTheWorkspace_isTold_andHearsNothingElse() throws Exception {
+    Person tomas = person("tomas");
+    String members = "/api/v1/workspaces/" + maya.workspace().getId() + "/members";
+    post(members, "{\"username\": \"%s\"}".formatted(tomas.username()), maya.session());
+    try (Board board = open(maya, tomas.session())) {
+      board.next();
+      board.next();
+      call(HttpMethod.DELETE, members + "/" + tomas.id(), null, maya.session());
+      assertThat(board.next()).isEqualTo("id:0");
+      assertThat(board.next()).isEqualTo("data:{}");
+      story(maya, "Private", "", maya.sprint(), null);
+      assertThat(board.lines.poll(1, TimeUnit.SECONDS)).isNull();
+    }
+  }
+
+  @Test
+  void changingThePassword_endsTheOpenBoards_onceTheNewSessionIsThere() throws Exception {
+    try (Board board = open(maya, maya.session())) {
+      String body =
+          "{\"currentPassword\": \"pw\", \"newPassword\": \"correct horse battery\"}";
+      assertThat(call(HttpMethod.PUT, "/api/v1/me/password", body, maya.session()).status())
+          .isEqualTo(200);
+      assertThat(board.ended.await(2, TimeUnit.SECONDS)).isFalse();
+      assertThat(board.ended.await(6, TimeUnit.SECONDS)).isTrue();
+    }
+  }
+
   private long lastChange() {
     return get("/api/v1/projects/" + maya.project() + "/board", maya.session())
         .body()
@@ -144,6 +174,7 @@ class LiveIntegrationTest extends ApiTest {
     private final HttpClient client;
     private final HttpResponse<InputStream> response;
     private final BlockingQueue<String> lines = new LinkedBlockingQueue<>();
+    private final CountDownLatch ended = new CountDownLatch(1);
     private volatile int heartbeats;
 
     Board(HttpClient client, HttpResponse<InputStream> response) {
@@ -161,6 +192,7 @@ class LiveIntegrationTest extends ApiTest {
       } catch (IOException e) {
         // The test closed it.
       }
+      ended.countDown();
     }
 
     String next() throws InterruptedException {

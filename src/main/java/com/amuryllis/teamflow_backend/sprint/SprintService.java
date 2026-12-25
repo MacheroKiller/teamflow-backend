@@ -1,5 +1,6 @@
 package com.amuryllis.teamflow_backend.sprint;
 
+import com.amuryllis.teamflow_backend.account.AccountLimits;
 import com.amuryllis.teamflow_backend.auth.CurrentUser;
 import com.amuryllis.teamflow_backend.change.Author;
 import com.amuryllis.teamflow_backend.change.ChangeLog;
@@ -52,6 +53,7 @@ public class SprintService {
   private final StoryTransfer storyTransfer;
   private final ChangeLog changeLog;
   private final CurrentUser currentUser;
+  private final AccountLimits limits;
 
   public SprintService(
       SprintRepository sprintRepository,
@@ -60,7 +62,8 @@ public class SprintService {
       ProjectService projectService,
       StoryTransfer storyTransfer,
       ChangeLog changeLog,
-      CurrentUser currentUser) {
+      CurrentUser currentUser,
+      AccountLimits limits) {
     this.sprintRepository = sprintRepository;
     this.storyRepository = storyRepository;
     this.projectRepository = projectRepository;
@@ -68,6 +71,7 @@ public class SprintService {
     this.storyTransfer = storyTransfer;
     this.changeLog = changeLog;
     this.currentUser = currentUser;
+    this.limits = limits;
   }
 
   @Transactional(readOnly = true)
@@ -90,6 +94,7 @@ public class SprintService {
     currentUser.requirePerson();
     Project project = projectService.get(projectId);
     projectRepository.lock(projectId);
+    limits.checkSprints(project.getWorkspace().getId());
     Sprint sprint = new Sprint(project, request.name().strip(), SprintStatus.PLANNED);
     edit(sprint, request);
     sprintRepository.save(sprint);

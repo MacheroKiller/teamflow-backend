@@ -37,6 +37,7 @@ class JwtServiceTest {
 
     var service = new JwtService(PUBLIC_SECRET, 1, environment);
 
-    assertThat(service.usernameOf(service.generateToken("alice"))).contains("alice");
+    assertThat(service.sessionOf(service.generateToken("alice", 3)))
+        .contains(new JwtService.Session("alice", 3));
   }
 }

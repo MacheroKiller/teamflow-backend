@@ -1,6 +1,7 @@
 package com.amuryllis.teamflow_backend.project;
 
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +26,11 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select p.id from Project p where p.id = :id")
   Long lock(Long id);
+
+  /** As `lock`, for every project of a workspace, always in the same order. */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select p.id from Project p where p.workspace.id = :workspaceId order by p.id")
+  List<Long> lockAll(Long workspaceId);
 
   /** As `lock`, for whoever has not read the sprint yet. Null when it does not exist. */
   @Lock(LockModeType.PESSIMISTIC_WRITE)

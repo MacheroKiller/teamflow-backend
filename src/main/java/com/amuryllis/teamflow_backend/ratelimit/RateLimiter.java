@@ -27,9 +27,13 @@ public class RateLimiter {
 
   /** Takes one from `key`. Without any left, returns the seconds until the next one; else 0. */
   public long take(String key, int capacity, int perMinute) {
+    return take(key, capacity, perMinute, Duration.ofMinutes(1));
+  }
+
+  public long take(String key, int capacity, int refill, Duration every) {
     ConsumptionProbe probe =
         buckets
-            .computeIfAbsent(key, k -> newBucket(capacity, perMinute))
+            .computeIfAbsent(key, k -> newBucket(capacity, refill, every))
             .tryConsumeAndReturnRemaining(1);
     if (probe.isConsumed()) {
       return 0;
@@ -45,13 +49,15 @@ public class RateLimiter {
   }
 
   static String tryAgainIn(long seconds) {
+    if (seconds > 90) {
+      return "Try again in %d minutes.".formatted(Math.ceilDiv(seconds, 60));
+    }
     return "Try again in %d %s.".formatted(seconds, seconds == 1 ? "second" : "seconds");
   }
 
-  private static Bucket newBucket(int capacity, int perMinute) {
+  private static Bucket newBucket(int capacity, int refill, Duration every) {
     return Bucket.builder()
-        .addLimit(
-            limit -> limit.capacity(capacity).refillGreedy(perMinute, Duration.ofMinutes(1)))
+        .addLimit(limit -> limit.capacity(capacity).refillGreedy(refill, every))
         .build();
   }
 }

@@ -26,8 +26,7 @@ public class CurrentUser {
   }
 
   public boolean canWrite() {
-    return authentication().getAuthorities().stream()
-        .anyMatch(authority -> ApiAuthentication.WRITE.equals(authority.getAuthority()));
+    return has(ApiAuthentication.WRITE);
   }
 
   /** For what a program must never decide on its own. */
@@ -35,6 +34,19 @@ public class CurrentUser {
     if (tokenId().isPresent()) {
       throw new ForbiddenException("Only a person can do this, from the web");
     }
+  }
+
+  /** The projects and workspaces are for people and their scripts to arrange. */
+  public void requireNotAssistant() {
+    if (has(ApiAuthentication.ASSISTANT)) {
+      throw new ForbiddenException(
+          "An AI assistant cannot create or rename projects or workspaces. A person has to do it.");
+    }
+  }
+
+  private static boolean has(String authority) {
+    return authentication().getAuthorities().stream()
+        .anyMatch(granted -> authority.equals(granted.getAuthority()));
   }
 
   private static Authentication authentication() {

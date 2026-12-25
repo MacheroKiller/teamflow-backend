@@ -353,7 +353,7 @@ class BoardIntegrationTest {
     return client
         .put()
         .uri("/api/v1/stories/" + story.id())
-        .header("Authorization", "Bearer " + jwtService.generateToken(user.getUsername()))
+        .header("Authorization", "Bearer " + jwtService.generateToken(user.getUsername(), 0))
         .contentType(MediaType.APPLICATION_JSON)
         .body(editBody(story.version(), title))
         .exchange()
@@ -384,7 +384,7 @@ class BoardIntegrationTest {
         client
             .method(method)
             .uri(uri)
-            .header("Authorization", "Bearer " + jwtService.generateToken(user.getUsername()));
+            .header("Authorization", "Bearer " + jwtService.generateToken(user.getUsername(), 0));
     if (body != null) request.contentType(MediaType.APPLICATION_JSON).body(body);
     var response = request.exchange().expectStatus().isEqualTo(status);
     // An error brings a message, not the type.

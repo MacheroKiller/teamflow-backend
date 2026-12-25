@@ -1,10 +1,12 @@
 package com.amuryllis.teamflow_backend.live;
 
+import com.amuryllis.teamflow_backend.account.SessionsClosed;
 import com.amuryllis.teamflow_backend.change.StoryChanged;
 import com.amuryllis.teamflow_backend.project.ProjectsChanged;
 import com.amuryllis.teamflow_backend.ratelimit.TooManyRequestsException;
 import com.amuryllis.teamflow_backend.workspace.WorkspaceMemberRepository;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -104,8 +106,22 @@ public class LiveStreams {
           if (streams.isEmpty()) return;
           Set<String> members = memberRepository.findUsernames(change.workspaceId());
           send(
-              stream -> members.contains(stream.username()), () -> event(NO_CHANGE, ANYTHING));
+              stream ->
+                  members.contains(stream.username()) || stream.username().equals(change.gone()),
+              () -> event(NO_CHANGE, ANYTHING));
         });
+  }
+
+  /**
+   * The boards of the closed sessions connect again, and find out. It waits a little: the window
+   * where the password was changed is one of them, and it needs its new token first.
+   */
+  @TransactionalEventListener
+  void onSessionsClosed(SessionsClosed closed) {
+    List<Stream> open =
+        streams.stream().filter(s -> s.username().equals(closed.username())).toList();
+    sender.schedule(
+        () -> open.forEach(stream -> stream.emitter().complete()), 5, TimeUnit.SECONDS);
   }
 
   /** Before the server stops, which waits for the open requests. */

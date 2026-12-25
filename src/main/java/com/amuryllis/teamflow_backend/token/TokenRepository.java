@@ -43,6 +43,15 @@ public interface TokenRepository extends JpaRepository<PersonalAccessToken, Long
   long countOwn(String username);
 
   @Modifying
+  @Query(
+      """
+      update PersonalAccessToken t set t.revokedAt = :now
+      where t.revokedAt is null
+        and t.user.id = (select u.id from AppUser u where u.username = :username)
+      """)
+  void revokeOwn(String username, OffsetDateTime now);
+
+  @Modifying
   @Query("update PersonalAccessToken t set t.lastUsedAt = :now where t.id = :id")
   void setLastUsed(Long id, OffsetDateTime now);
 }
