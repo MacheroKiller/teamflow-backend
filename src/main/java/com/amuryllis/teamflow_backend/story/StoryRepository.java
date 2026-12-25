@@ -14,13 +14,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface StoryRepository
     extends JpaRepository<Story, Long>, JpaSpecificationExecutor<Story> {
-  @Query(
-      """
-      select s from Story s
-      where s.project.id = :projectId and s.archivedAt is null
-      order by s.position, s.id
-      """)
-  List<Story> findByProjectId(Long projectId);
 
   @Query(
       """

@@ -60,12 +60,6 @@ public class StoryService {
     this.entityManager = entityManager;
   }
 
-  @Transactional(readOnly = true)
-  public List<Story> listByProject(Long projectId) {
-    Project project = projectService.get(projectId);
-    return storyRepository.findByProjectId(project.getId());
-  }
-
   /** The newest first; of the archived ones, the last that was archived. */
   @Transactional(readOnly = true)
   public Page<Story> search(StoryQuery filters, PageQuery page) {
