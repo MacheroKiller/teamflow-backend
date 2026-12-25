@@ -1,6 +1,8 @@
 package com.amuryllis.teamflow_backend.auth;
 
+import com.amuryllis.teamflow_backend.token.enums.TokenKind;
 import com.amuryllis.teamflow_backend.token.enums.TokenScope;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -10,6 +12,8 @@ public final class ApiAuthentication extends AbstractAuthenticationToken {
 
   public static final String READ = "READ";
   public static final String WRITE = "WRITE";
+  /** Only the token of an assistant has it. */
+  public static final String ASSISTANT = "ASSISTANT";
   /** Only a person who logged in has it. */
   public static final String SESSION = "SESSION";
 
@@ -27,9 +31,16 @@ public final class ApiAuthentication extends AbstractAuthenticationToken {
     return new ApiAuthentication(username, null, List.of(READ, WRITE, SESSION));
   }
 
-  public static ApiAuthentication personalToken(String username, Long tokenId, TokenScope scope) {
-    return new ApiAuthentication(
-        username, tokenId, scope == TokenScope.READ ? List.of(READ) : List.of(READ, WRITE));
+  public static ApiAuthentication personalToken(
+      String username, Long tokenId, TokenScope scope, TokenKind kind) {
+    List<String> authorities = new ArrayList<>(List.of(READ));
+    if (scope == TokenScope.READ_WRITE) {
+      authorities.add(WRITE);
+    }
+    if (kind == TokenKind.ASSISTANT) {
+      authorities.add(ASSISTANT);
+    }
+    return new ApiAuthentication(username, tokenId, authorities);
   }
 
   public boolean isPersonalToken() {

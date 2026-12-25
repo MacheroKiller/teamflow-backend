@@ -25,6 +25,11 @@ public class CurrentUser {
         : Optional.empty();
   }
 
+  public boolean canWrite() {
+    return authentication().getAuthorities().stream()
+        .anyMatch(authority -> ApiAuthentication.WRITE.equals(authority.getAuthority()));
+  }
+
   /** For what a program must never decide on its own. */
   public void requirePerson() {
     if (tokenId().isPresent()) {
