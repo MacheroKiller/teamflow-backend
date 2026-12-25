@@ -89,6 +89,26 @@ class McpIntegrationTest extends ApiTest {
   }
 
   @Test
+  void tellsHowToWriteAGoodStory() {
+    assertThat(tool("create_stories").get("description").asString())
+        .contains("starts with a verb", "Done when:", "from 2 to 4 criteria", "ask the person");
+  }
+
+  @Test
+  void aDescriptionKeepsItsLines() {
+    String description = "Accounting copies them by hand.\\n\\nDone when:\\n- One row per invoice";
+    Result created =
+        use(
+            maya,
+            "create_stories",
+            "{\"projectId\": %d, \"stories\": [{\"title\": \"Export invoices\", \"description\": \"%s\"}]}"
+                .formatted(maya.project(), description));
+
+    Long id = created.data().get("stories").get(0).get("id").asLong();
+    assertThat(read(id).get("description").asString()).contains("Done when:\n- One row");
+  }
+
+  @Test
   void rejectsEveryTokenThatIsNotOfAnAssistant() {
     String program = token(maya.session(), "PROGRAM", "Weekly report");
 

@@ -5,12 +5,13 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 public record NewStory(
     @McpToolParam(
             description =
-                "What has to be done, in one short sentence that starts with a verb. Up to 200"
-                    + " characters.")
+                "Short, and it starts with a verb. Up to 200 characters.")
         String title,
     @McpToolParam(
             required = false,
-            description = "Why it matters and when it is done. Plain text, up to 5000 characters.")
+            description =
+                "Who needs it and why. Then \"Done when:\" and from 2 to 4 criteria that can be"
+                    + " checked, one per line. Plain text, up to 5000 characters.")
         String description,
     @McpToolParam(
             required = false,

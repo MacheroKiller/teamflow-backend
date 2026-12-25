@@ -150,12 +150,28 @@ class StoryTools {
       description =
           """
           Proposes from 1 to 20 new stories, all of them or none. They do not start as normal \
-          stories: they wait on the board as proposals, with your name, until a person accepts, edits \
-          or discards them. Tell the person that they wait for approval, and never say that they are \
-          already part of the sprint. Before you use it, look for duplicates with list_stories, also \
-          among the proposals, and leave out what is already there. Send everything of one request \
-          in a single call, because the person can accept or undo it at once. Each story is one \
-          piece of work that can be finished on its own.""",
+          stories: they wait on the board as proposals, with your name, until a person accepts, \
+          edits or discards them. Tell the person that they wait for approval, and never say that \
+          they are already part of the sprint.
+
+          Before you use it:
+          - Read some stories of the project with list_stories. Write the new ones in the language \
+          that those use, even if the person talks to you in another one.
+          - Look for duplicates in that same language, also among the proposals, and leave out what \
+          is already there.
+          - If something important is missing, such as who needs it, what problem it solves or how \
+          far it goes, ask the person and wait for the answer. Do not fill the gaps with guesses.
+
+          How to write each story:
+          - One piece of work that can be finished on its own.
+          - Title: short, and it starts with a verb, such as "Export invoices as CSV".
+          - Description: who needs it and why, in one or two sentences. Then a line with "Done \
+          when:", in the language of the story, and from 2 to 4 criteria, one per line with "- ". \
+          Each one is something that a person can check with a yes or a no, such as "- The file \
+          opens in a spreadsheet with one row per invoice", never "- It works well".
+
+          Send everything of one request in a single call, because the person can accept or undo it \
+          at once.""",
       annotations =
           @McpAnnotations(
               title = "Propose stories",
