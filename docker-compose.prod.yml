@@ -11,6 +11,13 @@ services:
       SPRING_DATASOURCE_USERNAME: teamflow
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
+      # Without them the app starts too, and offers no recovery by email.
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_CODE_KEY: ${MAIL_CODE_KEY:-}
     ports:
       - "127.0.0.1:8082:8080"
     networks:

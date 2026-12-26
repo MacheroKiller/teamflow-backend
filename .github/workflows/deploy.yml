@@ -62,6 +62,12 @@ jobs:
             "cat > ${{ secrets.DEPLOY_PATH }}/.env << 'EOF'
           DB_PASSWORD=${{ secrets.DB_PASSWORD }}
           JWT_SECRET=${{ secrets.JWT_SECRET }}
+          MAIL_HOST=${{ vars.MAIL_HOST }}
+          MAIL_PORT=${{ vars.MAIL_PORT }}
+          MAIL_USERNAME=${{ vars.MAIL_USERNAME }}
+          MAIL_PASSWORD=${{ secrets.MAIL_PASSWORD }}
+          MAIL_FROM=${{ vars.MAIL_FROM }}
+          MAIL_CODE_KEY=${{ secrets.MAIL_CODE_KEY }}
           EOF
           chmod 600 ${{ secrets.DEPLOY_PATH }}/.env"
 
