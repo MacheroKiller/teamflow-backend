@@ -11,8 +11,12 @@ import com.amuryllis.teamflow_backend.change.enums.ChangeType;
 import com.amuryllis.teamflow_backend.error.ConflictException;
 import com.amuryllis.teamflow_backend.error.InvalidRequestException;
 import com.amuryllis.teamflow_backend.error.NotFoundException;
+import com.amuryllis.teamflow_backend.mail.Mail;
+import com.amuryllis.teamflow_backend.mail.MailSettings;
+import com.amuryllis.teamflow_backend.mail.Mailer;
 import com.amuryllis.teamflow_backend.project.Project;
 import com.amuryllis.teamflow_backend.project.ProjectRepository;
+import com.amuryllis.teamflow_backend.ratelimit.CodeLimiter;
 import com.amuryllis.teamflow_backend.token.TokenService;
 import com.amuryllis.teamflow_backend.user.AppUser;
 import com.amuryllis.teamflow_backend.user.AppUserRepository;
@@ -26,6 +30,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /** The accounts that people create on their own, and their sessions. */
 @Service
@@ -43,6 +48,9 @@ public class AccountService {
   private final JwtService jwtService;
   private final ChangeLog changeLog;
   private final CurrentUser currentUser;
+  private final Mailer mailer;
+  private final MailSettings mailSettings;
+  private final CodeLimiter codeLimiter;
   private final ApplicationEventPublisher events;
 
   AccountService(
@@ -56,6 +64,9 @@ public class AccountService {
       JwtService jwtService,
       ChangeLog changeLog,
       CurrentUser currentUser,
+      Mailer mailer,
+      MailSettings mailSettings,
+      CodeLimiter codeLimiter,
       ApplicationEventPublisher events) {
     this.userRepository = userRepository;
     this.workspaceRepository = workspaceRepository;
@@ -67,6 +78,9 @@ public class AccountService {
     this.jwtService = jwtService;
     this.changeLog = changeLog;
     this.currentUser = currentUser;
+    this.mailer = mailer;
+    this.mailSettings = mailSettings;
+    this.codeLimiter = codeLimiter;
     this.events = events;
   }
 
@@ -97,6 +111,11 @@ public class AccountService {
         project.getName(),
         ChangeType.PROJECT_CREATED,
         List.of());
+    if (request.email() != null && mailSettings.isReady()) {
+      user.askForEmail(EmailService.clean(request.email()));
+      codeLimiter.countFirst(user.getUsername());
+      events.publishEvent(new EmailAsked(user.getId()));
+    }
     return openSession(user);
   }
 
@@ -107,14 +126,37 @@ public class AccountService {
     if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
       throw new InvalidRequestException("currentPassword", "is not correct");
     }
-    check("newPassword", request.newPassword());
+    checkNewPassword(request.newPassword());
+    return setPassword(user, request.newPassword(), Boolean.TRUE.equals(request.revokeTokens()));
+  }
 
-    user.changePassword(passwordEncoder.encode(request.newPassword()));
-    if (Boolean.TRUE.equals(request.revokeTokens())) {
-      tokenService.revokeAll();
+  /** For whoever has already proved that the account is theirs. */
+  LoginResponse setPassword(AppUser user, String newPassword, boolean revokeTokens) {
+    user.changePassword(passwordEncoder.encode(newPassword));
+    if (revokeTokens) {
+      tokenService.revokeAll(user.getUsername());
     }
     events.publishEvent(new SessionsClosed(user.getUsername()));
+    events.publishEvent(new PasswordChanged(user.getId(), revokeTokens));
     return openSession(user);
+  }
+
+  @TransactionalEventListener
+  void onPasswordChanged(PasswordChanged changed) {
+    mailer.later(
+        () ->
+            userRepository
+                .findById(changed.userId())
+                .filter(user -> user.getEmail() != null)
+                .ifPresent(
+                    user ->
+                        mailer.send(
+                            user.getEmail(),
+                            Mail.passwordChanged(user.getUsername(), changed.tokensRevoked()))));
+  }
+
+  void checkNewPassword(String password) {
+    check("newPassword", password);
   }
 
   private LoginResponse openSession(AppUser user) {

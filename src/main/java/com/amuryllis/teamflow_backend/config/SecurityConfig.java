@@ -72,10 +72,16 @@ public class SecurityConfig {
                 // The end of an open board (ASYNC) does too, and its start was already checked.
                 auth.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC)
                     .permitAll()
-                    .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/signup")
+                    .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/auth/login",
+                        "/api/v1/auth/signup",
+                        "/api/v1/auth/recovery",
+                        "/api/v1/auth/recovery/password")
                     .permitAll()
                     .requestMatchers(
                         HttpMethod.GET,
+                        "/api/v1/auth/options",
                         "/api/docs",
                         "/api/docs/**",
                         "/api/v1/openapi",

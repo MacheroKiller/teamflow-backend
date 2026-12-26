@@ -64,7 +64,7 @@ public class OpenApiConfig {
                     the reports, until a person accepts it in the web. Its changes to other stories
                     apply at once, and a person can undo each whole request. It cannot create or rename
                     projects or workspaces. No token creates, starts, finishes or deletes a sprint: a
-                    person does it in the web."""))
+                    person does it in the web. No token reads or changes the email of its owner."""))
         // Relative: behind the proxy, the address that the backend sees is not the public one.
         .servers(List.of(new Server().url("/")))
         .components(
@@ -99,20 +99,22 @@ public class OpenApiConfig {
             (method, operation) -> {
               boolean isLogin = path.endsWith("/login");
               boolean isSignUp = path.endsWith("/signup");
-              boolean isPassword = path.endsWith("/password");
+              boolean isRecovery = path.contains("/auth/recovery");
+              boolean isPublic = isSignUp || isRecovery || path.endsWith("/auth/options");
+              boolean isMine = path.startsWith("/api/v1/me/");
               boolean isMembers = path.contains("/members");
               boolean isTokens = path.startsWith("/api/v1/tokens");
               boolean isWrite = method != PathItem.HttpMethod.GET;
               boolean isSprint = operation.getTags().contains("Sprints") && isWrite;
               boolean isDecision =
                   isSprint
-                      || isPassword
+                      || isMine
                       || isMembers && isWrite
                       || operation.getTags().contains("Proposals");
               if (operation.getRequestBody() != null || operation.getParameters() != null) {
                 add(operation, 400, "A value is not valid", "Some values are not valid");
               }
-              if (!isSignUp) {
+              if (!isPublic) {
                 add(
                     operation,
                     401,
@@ -129,7 +131,7 @@ public class OpenApiConfig {
                     "A personal token cannot manage tokens. Do it from the web.");
               } else if (isDecision) {
                 add(operation, 403, "Not allowed", "Only a person can do this, from the web");
-              } else if (isWrite && !isLogin && !isSignUp) {
+              } else if (isWrite && !isLogin && !isPublic) {
                 add(operation, 403, "Not allowed", "This token can only read");
               }
               if (path.contains("{id}")) {
@@ -169,6 +171,16 @@ public class OpenApiConfig {
                     409,
                     "It is still a proposal, or its sprint is closed",
                     "Story #12 is a proposal. A person has to accept it first.");
+              }
+              if (path.endsWith("/recovery/password") || path.endsWith("/email/confirm")) {
+                add(
+                    operation,
+                    400,
+                    "A value is not valid, or the code is not",
+                    "That code is not valid or has expired");
+              }
+              if (isRecovery || path.contains("/me/email") && isWrite) {
+                add(operation, 409, "It cannot send emails", "This server does not send emails");
               }
               if (isSignUp) {
                 add(operation, 409, "The username is taken", "The username maya is taken");

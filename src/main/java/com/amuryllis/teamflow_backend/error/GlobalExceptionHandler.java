@@ -1,5 +1,7 @@
 package com.amuryllis.teamflow_backend.error;
 
+import com.amuryllis.teamflow_backend.account.EmailOffException;
+import com.amuryllis.teamflow_backend.account.InvalidCodeException;
 import com.amuryllis.teamflow_backend.ratelimit.TooManyRequestsException;
 import java.util.Arrays;
 import java.util.List;
@@ -46,6 +48,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         HttpStatus.BAD_REQUEST,
         INVALID,
         List.of(new ApiError.Field(ex.field(), ex.getMessage())));
+  }
+
+  /** With the field too, for who reads the errors by field. */
+  @ExceptionHandler(InvalidCodeException.class)
+  public ResponseEntity<Object> invalidCode(InvalidCodeException ex) {
+    return answer(
+        HttpStatus.BAD_REQUEST,
+        ex.getMessage(),
+        List.of(new ApiError.Field("code", "is not valid or has expired")));
+  }
+
+  @ExceptionHandler(EmailOffException.class)
+  public ResponseEntity<Object> emailOff(EmailOffException ex) {
+    return answer(HttpStatus.CONFLICT, ex.getMessage(), List.of());
   }
 
   @ExceptionHandler(ConflictException.class)

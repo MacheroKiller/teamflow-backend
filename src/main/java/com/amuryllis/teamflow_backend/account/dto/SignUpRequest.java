@@ -20,7 +20,14 @@ public record SignUpRequest(
             example = "a long password",
             description = "From 10 characters to 72 bytes, and not one of the most common")
         @NotNull
-        String password) {
+        String password,
+    @Schema(
+            example = "maya@example.com",
+            description =
+                "Optional. It gets a code to confirm it, and once confirmed it can recover the"
+                    + " password. The answer never tells whether another account has it")
+        @Email
+        String email) {
 
   /** With its logs on, Spring writes what it reads: the password must not be there. */
   @Override

@@ -35,6 +35,14 @@ public class AppUser {
   @Column(name = "session_version", nullable = false)
   private int sessionVersion;
 
+  /** The confirmed one, in lower case. Private: no answer about a user has it. */
+  @Column(length = 254)
+  private String email;
+
+  /** The one that waits for its code. Several accounts can wait for the same. */
+  @Column(name = "pending_email", length = 254)
+  private String pendingEmail;
+
   protected AppUser() {}
 
   public AppUser(String username, String passwordHash) {
@@ -52,5 +60,17 @@ public class AppUser {
   public void changePassword(String newHash) {
     this.passwordHash = newHash;
     this.sessionVersion++;
+  }
+
+  public void askForEmail(String newEmail) {
+    this.pendingEmail = newEmail;
+  }
+
+  /** Returns the one from before, or null. */
+  public String confirmEmail() {
+    String previous = email;
+    this.email = pendingEmail;
+    this.pendingEmail = null;
+    return previous;
   }
 }

@@ -63,7 +63,7 @@ class DocsIntegrationTest extends ApiTest {
         assertThat(operation.get("responses").propertyNames()).as(name).contains("429");
         assertThat(operation.get("responses").has("401"))
             .as(name)
-            .isEqualTo(!path.getKey().endsWith("/signup"));
+            .isEqualTo(!path.getKey().matches(".*/auth/(signup|options|recovery.*)"));
       }
     }
     for (var schema : api.get("components").get("schemas").properties()) {
@@ -76,6 +76,6 @@ class DocsIntegrationTest extends ApiTest {
       }
     }
     assertThat(missing).isEmpty();
-    assertThat(operations).isEqualTo(44);
+    assertThat(operations).isEqualTo(51);
   }
 }
