@@ -98,3 +98,7 @@ Limits and quotas are in [`application.properties`](src/main/resources/applicati
 ```bash
 docker exec -it teamflow-backend java -jar app.jar reset-password USERNAME
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 Amin Esteban Barbosa Vargas
