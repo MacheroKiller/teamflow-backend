@@ -32,10 +32,18 @@ public class LoginLimiter {
         ClientAddress.of(request)
             .map(address -> "login:" + address)
             .orElseGet(() -> withoutAddress(username));
+    return take(key, "Too many failed logins. ");
+  }
+
+  /** For whoever is already in and has to repeat their password. */
+  public String attempt(String username) {
+    return take("password:" + username, "Too many wrong passwords. ");
+  }
+
+  private String take(String key, String message) {
     long wait = rateLimiter.take(key, failures, perMinute);
     if (wait > 0) {
-      throw new TooManyRequestsException(
-          "Too many failed logins. " + RateLimiter.tryAgainIn(wait), wait);
+      throw new TooManyRequestsException(message + RateLimiter.tryAgainIn(wait), wait);
     }
     return key;
   }

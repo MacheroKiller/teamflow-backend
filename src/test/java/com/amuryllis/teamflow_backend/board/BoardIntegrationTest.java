@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.amuryllis.teamflow_backend.auth.JwtService;
 import com.amuryllis.teamflow_backend.board.dto.BoardResponse;
 import com.amuryllis.teamflow_backend.project.dto.ProjectResponse;
+import com.amuryllis.teamflow_backend.sprint.dto.SprintResponse;
 import com.amuryllis.teamflow_backend.story.StoryRepository;
 import com.amuryllis.teamflow_backend.story.dto.StoryDetailResponse;
 import com.amuryllis.teamflow_backend.story.dto.StoryResponse;
@@ -61,16 +62,18 @@ class BoardIntegrationTest {
     workspaceId = workspace.getId();
     user = member(workspace);
     projectId = createProject("Payments");
-    sprintId = board().sprint().id();
+    sprintId = createSprint(projectId);
+    call(HttpMethod.POST, "/api/v1/sprints/" + sprintId + "/start", null, 200, Void.class);
   }
 
   @Test
-  void newProject_startsWithAnEmptyActiveSprint() {
+  void newProject_startsWithoutSprints() {
+    projectId = createProject("Refunds");
     BoardResponse board = board();
 
-    assertThat(board.project().name()).isEqualTo("Payments");
-    assertThat(board.sprint().name()).isEqualTo("Sprint 1");
-    assertThat(board.sprint().startsOn()).isNull();
+    assertThat(board.project().name()).isEqualTo("Refunds");
+    assertThat(board.sprint()).isNull();
+    assertThat(board.openSprints()).isEmpty();
     assertThat(board.stories()).isEmpty();
     assertThat(board.members())
         .containsExactly(new UserResponse(user.getId(), user.getUsername(), user.getUsername()));
@@ -110,15 +113,7 @@ class BoardIntegrationTest {
   @Test
   void create_acceptsAMember_andRejectsStrangersAndForeignSprints() {
     AppUser stranger = appUserRepository.save(new AppUser("s-" + UUID.randomUUID(), "x"));
-    Long otherSprint =
-        call(
-                HttpMethod.GET,
-                "/api/v1/projects/" + createProject("Other") + "/board",
-                null,
-                200,
-                BoardResponse.class)
-            .sprint()
-            .id();
+    Long otherSprint = createSprint(createProject("Other"));
 
     assertThat(
             call(HttpMethod.POST, "/api/v1/stories", body(sprintId, user.getId()), 201,
@@ -151,6 +146,18 @@ class BoardIntegrationTest {
     // `a` is no longer in that column.
     move(c, StoryStatus.IN_PROGRESS, a.id());
     assertThat(order(StoryStatus.IN_PROGRESS)).containsExactly("C");
+  }
+
+  @Test
+  void aNewStory_goesLast_evenAfterOthersLeftTheColumn() {
+    StoryResponse a = create("A", sprintId);
+    StoryResponse b = create("B", sprintId);
+    create("C", sprintId);
+    move(a, StoryStatus.DONE, null);
+    move(b, StoryStatus.DONE, null);
+
+    create("D", sprintId);
+    assertThat(order(StoryStatus.TODO)).containsExactly("C", "D");
   }
 
   /** The published frontend only sends the new column. */
@@ -300,6 +307,11 @@ class BoardIntegrationTest {
     return call(HttpMethod.POST, "/api/v1/projects", body, 201, ProjectResponse.class).id();
   }
 
+  private Long createSprint(Long project) {
+    String uri = "/api/v1/projects/" + project + "/sprints";
+    return call(HttpMethod.POST, uri, "{\"name\":\"Sprint 1\"}", 201, SprintResponse.class).id();
+  }
+
   private StoryResponse create(String title, Long sprint) {
     String body =
         "{\"projectId\":%d,\"title\":\"%s\",\"sprintId\":%s}".formatted(projectId, title, sprint);
@@ -341,7 +353,7 @@ class BoardIntegrationTest {
     return client
         .put()
         .uri("/api/v1/stories/" + story.id())
-        .header("Authorization", "Bearer " + jwtService.generateToken(user.getUsername()))
+        .header("Authorization", "Bearer " + jwtService.generateToken(user.getUsername(), 0))
         .contentType(MediaType.APPLICATION_JSON)
         .body(editBody(story.version(), title))
         .exchange()
@@ -372,7 +384,7 @@ class BoardIntegrationTest {
         client
             .method(method)
             .uri(uri)
-            .header("Authorization", "Bearer " + jwtService.generateToken(user.getUsername()));
+            .header("Authorization", "Bearer " + jwtService.generateToken(user.getUsername(), 0));
     if (body != null) request.contentType(MediaType.APPLICATION_JSON).body(body);
     var response = request.exchange().expectStatus().isEqualTo(status);
     // An error brings a message, not the type.

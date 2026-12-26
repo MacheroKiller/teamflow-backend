@@ -19,7 +19,7 @@ public class AppUserDetailsService implements UserDetailsService {
   public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
     AppUser appUser =
         repository
-            .findByUsername(username)
+            .findInAnyCase(username.strip())
             .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
     return User.builder()

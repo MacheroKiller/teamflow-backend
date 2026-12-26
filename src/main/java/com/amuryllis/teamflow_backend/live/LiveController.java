@@ -6,7 +6,6 @@ import com.amuryllis.teamflow_backend.project.ProjectService;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Map;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,7 +41,7 @@ public class LiveController {
 
     SseEmitter emitter = streams.open(id, currentUser.username());
     // After it is open: a change in between arrives twice, never gets lost.
-    emitter.send(LiveStreams.event(changeRepository.findLastId(id), Map.of()));
+    emitter.send(LiveStreams.event(changeRepository.findLastId(id), LiveStreams.ANYTHING));
 
     response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
     response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store, no-transform");

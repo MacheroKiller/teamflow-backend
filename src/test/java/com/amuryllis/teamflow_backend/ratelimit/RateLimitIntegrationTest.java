@@ -13,7 +13,9 @@ import org.springframework.test.context.TestPropertySource;
     properties = {
       "app.rate-limit.token=3",
       "app.rate-limit.session=5",
-      "app.rate-limit.login-failures=3"
+      "app.rate-limit.login-failures=3",
+      "app.rate-limit.sign-ups-per-hour=2",
+      "app.rate-limit.sign-up-attempts-per-hour=5"
     })
 class RateLimitIntegrationTest extends ApiTest {
 
@@ -103,6 +105,56 @@ class RateLimitIntegrationTest extends ApiTest {
 
     String body = "{\"username\":\"%s\",\"password\":\"pw\"}".formatted(bob.username());
     assertThat(post("/api/v1/auth/login", body, null).status()).isEqualTo(200);
+  }
+
+  @Test
+  void newAccounts_areLimitedByAddress_andARejectedOneDoesNotCount() {
+    assertThat(signUp(taken(), address).status()).isEqualTo(409);
+    assertThat(signUp("a" + System.nanoTime(), address).status()).isEqualTo(201);
+    assertThat(signUp("b" + System.nanoTime(), address).status()).isEqualTo(201);
+
+    Answer limited = signUp("c" + System.nanoTime(), address);
+    assertThat(limited.status()).isEqualTo(429);
+    assertThat(limited.text()).contains("Try again in 30 minutes");
+    assertThat(signUp("d" + System.nanoTime(), "198.51.100.2").status()).isEqualTo(201);
+  }
+
+  @Test
+  void nobodyCanAskWithoutEndWhichNamesExist() {
+    String taken = taken();
+    for (int i = 0; i < 5; i++) {
+      assertThat(signUp(taken, address).status()).isEqualTo(409);
+    }
+    assertThat(signUp(taken, address).status()).isEqualTo(429);
+  }
+
+  @Test
+  void theCurrentPassword_cannotBeGuessedFromAnOpenSession() {
+    String wrong = "{\"currentPassword\": \"no\", \"newPassword\": \"another long password\"}";
+    for (int i = 0; i < 3; i++) {
+      assertThat(changePassword(wrong).status()).isEqualTo(400);
+    }
+    assertThat(changePassword(wrong).text()).contains("Too many wrong passwords");
+  }
+
+  /** The name of an account that somebody else has just created. */
+  private String taken() {
+    String username = "t" + System.nanoTime();
+    assertThat(signUp(username, "192.0.2." + ++lastAddress).status()).isEqualTo(201);
+    return username;
+  }
+
+  private Answer changePassword(String body) {
+    return call(HttpMethod.PUT, "/api/v1/me/password", body, alice.session());
+  }
+
+  private Answer signUp(String username, String from) {
+    String body =
+        """
+        {"displayName": "New", "username": "%s", "password": "correct horse battery"}
+        """
+            .formatted(username);
+    return call(HttpMethod.POST, "/api/v1/auth/signup", body, null, CLOUDFLARE, from);
   }
 
   private String token() {

@@ -8,12 +8,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 /**
- * The board or the backlog of a project, with its stories in order. `sprint` is the active one in
- * both, or null. `lastChange` is at least as old as the stories: a newer one means reading again.
+ * The board or the backlog of a project, or one of its sprints, with its stories in order. `sprint`
+ * is always the active one, or null. `lastChange` is at least as old as the stories: a newer one
+ * means reading again.
  */
 public record BoardResponse(
     ProjectResponse project,
     SprintResponse sprint,
+    @Schema(description = "Where a story can go: the active sprint first, and the planned ones")
+        List<SprintResponse> openSprints,
     List<StoryResponse> stories,
     List<UserResponse> members,
     @Schema(example = "318", description = "The last change of the project that they include")

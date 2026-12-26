@@ -22,7 +22,12 @@ public record SprintReportResult(
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record Sprint(
-      Long id, String name, LocalDate startsOn, LocalDate endsOn, SprintStatus status) {}
+      Long id,
+      String name,
+      String goal,
+      LocalDate startsOn,
+      LocalDate endsOn,
+      SprintStatus status) {}
 
   /** Without an id, the stories that nobody has. */
   @JsonInclude(JsonInclude.Include.NON_NULL)

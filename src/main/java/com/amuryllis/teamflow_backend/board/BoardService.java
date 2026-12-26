@@ -1,14 +1,15 @@
 package com.amuryllis.teamflow_backend.board;
 
+import com.amuryllis.teamflow_backend.auth.CurrentUser;
 import com.amuryllis.teamflow_backend.board.dto.BoardResponse;
 import com.amuryllis.teamflow_backend.change.ChangeRepository;
+import com.amuryllis.teamflow_backend.error.NotFoundException;
 import com.amuryllis.teamflow_backend.project.Project;
 import com.amuryllis.teamflow_backend.project.ProjectService;
 import com.amuryllis.teamflow_backend.project.dto.ProjectResponse;
 import com.amuryllis.teamflow_backend.sprint.Sprint;
 import com.amuryllis.teamflow_backend.sprint.SprintRepository;
 import com.amuryllis.teamflow_backend.sprint.dto.SprintResponse;
-import com.amuryllis.teamflow_backend.sprint.enums.SprintStatus;
 import com.amuryllis.teamflow_backend.story.Story;
 import com.amuryllis.teamflow_backend.story.StoryRepository;
 import com.amuryllis.teamflow_backend.story.dto.StoryResponse;
@@ -27,18 +28,21 @@ public class BoardService {
   private final StoryRepository storyRepository;
   private final WorkspaceMemberRepository memberRepository;
   private final ChangeRepository changeRepository;
+  private final CurrentUser currentUser;
 
   public BoardService(
       ProjectService projectService,
       SprintRepository sprintRepository,
       StoryRepository storyRepository,
       WorkspaceMemberRepository memberRepository,
-      ChangeRepository changeRepository) {
+      ChangeRepository changeRepository,
+      CurrentUser currentUser) {
     this.projectService = projectService;
     this.sprintRepository = sprintRepository;
     this.storyRepository = storyRepository;
     this.memberRepository = memberRepository;
     this.changeRepository = changeRepository;
+    this.currentUser = currentUser;
   }
 
   @Transactional(readOnly = true)
@@ -53,16 +57,27 @@ public class BoardService {
     return response(projectId, sprint -> storyRepository.findBacklog(projectId));
   }
 
+  /** The stories of one sprint, which can be any of the project. */
+  @Transactional(readOnly = true)
+  public BoardResponse getSprint(Long sprintId) {
+    Sprint sprint =
+        sprintRepository
+            .findForMember(sprintId, currentUser.username())
+            .orElseThrow(() -> new NotFoundException("Sprint", sprintId));
+    return response(sprint.getProject().getId(), active -> storyRepository.findBoard(sprintId));
+  }
+
   private BoardResponse response(Long projectId, Function<Sprint, List<Story>> stories) {
     Project project = projectService.get(projectId);
     // Before the stories: a change in between is read twice, never missed.
     long lastChange = changeRepository.findLastId(projectId);
-    Sprint sprint =
-        sprintRepository.findByProjectIdAndStatus(projectId, SprintStatus.ACTIVE).orElse(null);
+    List<Sprint> open = sprintRepository.findOpen(List.of(projectId));
+    Sprint sprint = open.stream().filter(Sprint::isActive).findFirst().orElse(null);
 
     return new BoardResponse(
         ProjectResponse.from(project),
         sprint == null ? null : SprintResponse.from(sprint),
+        open.stream().map(SprintResponse::from).toList(),
         stories.apply(sprint).stream().map(StoryResponse::from).toList(),
         memberRepository.findUsers(project.getWorkspace().getId()).stream()
             .map(UserResponse::from)

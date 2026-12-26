@@ -32,4 +32,8 @@ public class Project {
     this.name = name;
     this.createdAt = OffsetDateTime.now();
   }
+
+  void rename(String name) {
+    this.name = name;
+  }
 }

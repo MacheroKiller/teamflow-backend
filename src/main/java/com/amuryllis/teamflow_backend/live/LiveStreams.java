@@ -1,9 +1,13 @@
 package com.amuryllis.teamflow_backend.live;
 
+import com.amuryllis.teamflow_backend.account.SessionsClosed;
 import com.amuryllis.teamflow_backend.change.StoryChanged;
+import com.amuryllis.teamflow_backend.project.ProjectsChanged;
 import com.amuryllis.teamflow_backend.ratelimit.TooManyRequestsException;
 import com.amuryllis.teamflow_backend.workspace.WorkspaceMemberRepository;
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -35,6 +39,12 @@ public class LiveStreams {
   private record Stream(Long projectId, String username, SseEmitter emitter) {}
 
   private record Data(Long storyId) {}
+
+  /** Tells a board to check everything, as when it connects. */
+  static final Object ANYTHING = Map.of();
+
+  /** Older than any change, so it says nothing about the stories. */
+  private static final long NO_CHANGE = 0;
 
   private final Set<Stream> streams = ConcurrentHashMap.newKeySet();
   private final WorkspaceMemberRepository memberRepository;
@@ -81,8 +91,37 @@ public class LiveStreams {
           Set<String> members = memberRepository.findUsernamesOfProject(change.projectId());
           send(
               isOfProject.and(stream -> members.contains(stream.username())),
-              () -> event(change.changeId(), new Data(change.storyId())));
+              () ->
+                  event(
+                      change.changeId(),
+                      change.storyId() == null ? ANYTHING : new Data(change.storyId())));
         });
+  }
+
+  /** Also to who has another project open: the list of projects is the same for all of them. */
+  @TransactionalEventListener
+  void onProjects(ProjectsChanged change) {
+    sender.execute(
+        () -> {
+          if (streams.isEmpty()) return;
+          Set<String> members = memberRepository.findUsernames(change.workspaceId());
+          send(
+              stream ->
+                  members.contains(stream.username()) || stream.username().equals(change.gone()),
+              () -> event(NO_CHANGE, ANYTHING));
+        });
+  }
+
+  /**
+   * The boards of the closed sessions connect again, and find out. It waits a little: the window
+   * where the password was changed is one of them, and it needs its new token first.
+   */
+  @TransactionalEventListener
+  void onSessionsClosed(SessionsClosed closed) {
+    List<Stream> open =
+        streams.stream().filter(s -> s.username().equals(closed.username())).toList();
+    sender.schedule(
+        () -> open.forEach(stream -> stream.emitter().complete()), 5, TimeUnit.SECONDS);
   }
 
   /** Before the server stops, which waits for the open requests. */

@@ -9,6 +9,8 @@ import com.amuryllis.teamflow_backend.mcp.dto.StoriesResult;
 import com.amuryllis.teamflow_backend.mcp.dto.StoryResult;
 import com.amuryllis.teamflow_backend.mcp.enums.Place;
 import com.amuryllis.teamflow_backend.page.PageQuery;
+import com.amuryllis.teamflow_backend.sprint.Sprint;
+import com.amuryllis.teamflow_backend.sprint.dto.SprintResponse;
 import com.amuryllis.teamflow_backend.story.Story;
 import com.amuryllis.teamflow_backend.story.StoryService;
 import com.amuryllis.teamflow_backend.story.dto.ProposalResponse;
@@ -73,11 +75,13 @@ class StoryTools {
           String search,
       @McpToolParam(
               required = false,
-              description = "One or several columns. Everything in the backlog is TODO.")
+              description =
+                  "One or several columns. Everything in the backlog and in a planned sprint is"
+                      + " TODO.")
           List<StoryStatus> status,
       @McpToolParam(
               required = false,
-              description = "`active` for the board, `backlog`, or the id of a sprint.")
+              description = "`active` for the board, `backlog`, or the id of any sprint.")
           String sprint,
       @McpToolParam(
               required = false,
@@ -123,13 +127,14 @@ class StoryTools {
       @McpToolParam(description = "The id of the story, from list_stories.") Long storyId) {
     StoryDetailResponse found = storyService.detail(storyId);
     StoryResponse story = found.story();
+    SprintResponse sprint = found.storySprint();
     return new StoryResult(
         story.id(),
         story.ref(),
         story.projectId(),
         story.title(),
         story.description(),
-        Place.of(story),
+        Place.of(story.status(), sprint == null ? null : sprint.status()),
         story.sprintId(),
         story.assigneeId(),
         found.members().stream()
@@ -150,7 +155,7 @@ class StoryTools {
       description =
           """
           Proposes from 1 to 20 new stories, all of them or none. They do not start as normal \
-          stories: they wait on the board as proposals, with your name, until a person accepts, \
+          stories: they wait where you propose them, with your name, until a person accepts, \
           edits or discards them. Tell the person that they wait for approval, and never say that \
           they are already part of the sprint.
 
@@ -184,9 +189,9 @@ class StoryTools {
       @McpToolParam(
               required = false,
               description =
-                  "The id of the active sprint, to propose them on the board. Leave it out to propose"
-                      + " them in the backlog, which is right when the person did not say it is for"
-                      + " now.")
+                  "The id of the active sprint, to propose them on the board, or of a planned one, for"
+                      + " what comes later. Both come from list_projects. Leave it out to propose them"
+                      + " in the backlog, which is right when the person did not say when it is for.")
           Long sprintId,
       @McpToolParam(description = "From 1 to 20 stories, in the order they should appear.")
           List<NewStory> stories) {
@@ -223,7 +228,8 @@ class StoryTools {
           you, and a person can undo it. Send only what changes: what you leave out stays as it is. A \
           new description replaces the whole text, so read the story first with get_story, keep what \
           must stay, and send the version that it gave. If somebody edited the story in between, \
-          nothing changes and you have to read it again. To change its column, use move_story.""",
+          nothing changes and you have to read it again. The stories of a closed sprint cannot \
+          change. To change its column or its sprint, use move_story.""",
       annotations =
           @McpAnnotations(
               title = "Edit a story",
@@ -272,11 +278,12 @@ class StoryTools {
       title = "Move a story",
       description =
           """
-          Takes a story to the end of a column of the board, or to the backlog. It applies at once, \
-          signed by you, and a person can undo it. Use it when somebody starts, finishes, pauses or \
-          postpones a piece of work. TODO, IN_PROGRESS and DONE are the columns of the sprint, so a \
-          story of the backlog joins the active sprint when it goes to one of them. A proposal cannot \
-          move until a person accepts it.""",
+          Takes a story to the end of a column of the board, of a planned sprint or of the backlog. \
+          It applies at once, signed by you, and a person can undo it. Use it when somebody starts, \
+          finishes, pauses, plans or postpones a piece of work. TODO, IN_PROGRESS and DONE are the \
+          columns of the active sprint, so a story from anywhere else joins it when it goes to one of \
+          them. PLANNED takes it to the planned sprint that sprintId says. A proposal cannot move \
+          until a person accepts it, and the stories of a closed sprint stay there.""",
       annotations =
           @McpAnnotations(
               title = "Move a story",
@@ -286,19 +293,30 @@ class StoryTools {
               openWorldHint = false))
   public ChangedStoryResult moveStory(
       @McpToolParam(description = "The id of the story, from list_stories.") Long storyId,
-      @McpToolParam(description = "Where it goes.") Place to) {
+      @McpToolParam(description = "Where it goes.") Place to,
+      @McpToolParam(
+              required = false,
+              description =
+                  "Only with PLANNED, and then it is needed: the id of the planned sprint, from"
+                      + " list_projects.")
+          Long sprintId) {
+    if ((to == Place.PLANNED) != (sprintId != null)) {
+      throw new InvalidRequestException("sprintId", "goes with PLANNED, and only with it");
+    }
+    if (to == Place.PLANNED || to == Place.BACKLOG) {
+      return changed(storyService.place(storyId, sprintId, to.status()));
+    }
     StoryDetailResponse found = storyService.detail(storyId);
-    boolean isInBacklog = found.story().sprintId() == null;
-    if (to != Place.BACKLOG && !isInBacklog) {
-      return changed(storyService.updateStatus(storyId, to.status()));
-    }
-    if (to != Place.BACKLOG && found.sprint() == null) {
+    SprintResponse active = found.sprint();
+    if (active == null) {
       throw new ConflictException(
-          "The project has no active sprint, so its stories stay in the backlog. A person has to"
-              + " start one.");
+          "The project has no active sprint, so nothing can go to the board. A person has to start"
+              + " one.");
     }
-    Long sprintId = to == Place.BACKLOG ? null : found.sprint().id();
-    return changed(storyService.place(storyId, sprintId, to.status()));
+    return changed(
+        active.id().equals(found.story().sprintId())
+            ? storyService.updateStatus(storyId, to.status())
+            : storyService.place(storyId, active.id(), to.status()));
   }
 
   private long proposalsOf(StoryQuery query) {
@@ -321,7 +339,7 @@ class StoryTools {
         story.ref(),
         story.title(),
         excerpt(story.description()),
-        Place.of(story),
+        place(found),
         story.sprintId(),
         story.assigneeId(),
         proposedBy(story),
@@ -334,10 +352,16 @@ class StoryTools {
         story.id(),
         story.ref(),
         story.title(),
-        Place.of(story),
+        place(found),
+        story.sprintId(),
         story.assigneeId(),
         story.version(),
         links.story(story.id()));
+  }
+
+  private static Place place(Story story) {
+    Sprint sprint = story.getSprint();
+    return Place.of(story.getStatus(), sprint == null ? null : sprint.getStatus());
   }
 
   private static String proposedBy(StoryResponse story) {

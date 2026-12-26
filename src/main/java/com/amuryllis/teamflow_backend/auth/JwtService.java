@@ -1,5 +1,6 @@
 package com.amuryllis.teamflow_backend.auth;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 public class JwtService {
 
   private static final String PUBLIC_SECRET_PREFIX = "dev-only-";
+  private static final String VERSION = "ver";
 
   private final SecretKey key;
   private final long expirationMinutes;
@@ -43,10 +45,14 @@ public class JwtService {
     }
   }
 
-  public String generateToken(String username) {
+  /** Whose session it is, and which version of their sessions. */
+  public record Session(String username, int version) {}
+
+  public String generateToken(String username, int sessionVersion) {
     Instant now = Instant.now();
     return Jwts.builder()
         .subject(username)
+        .claim(VERSION, sessionVersion)
         .issuedAt(Date.from(now))
         .expiration(Date.from(now.plus(expirationMinutes, ChronoUnit.MINUTES)))
         .signWith(key)
@@ -54,10 +60,13 @@ public class JwtService {
   }
 
   /** Empty when the token is not ours, was changed or has expired. */
-  public Optional<String> usernameOf(String token) {
+  public Optional<Session> sessionOf(String token) {
     try {
-      return Optional.ofNullable(
-          Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getSubject());
+      Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+      // The ones from before the versions do not have it.
+      Integer version = claims.get(VERSION, Integer.class);
+      return Optional.ofNullable(claims.getSubject())
+          .map(username -> new Session(username, version == null ? 0 : version));
     } catch (JwtException | IllegalArgumentException e) {
       return Optional.empty();
     }

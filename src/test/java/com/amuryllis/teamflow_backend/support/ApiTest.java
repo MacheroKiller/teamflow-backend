@@ -77,7 +77,7 @@ public abstract class ApiTest {
         workspace,
         project.getId(),
         sprint.getId(),
-        jwtService.generateToken(user.getUsername()));
+        jwtService.generateToken(user.getUsername(), 0));
   }
 
   protected Long colleague(String name, Person of) {
@@ -114,7 +114,7 @@ public abstract class ApiTest {
   protected String colleagueSession(String name, Person of) {
     AppUser user = user(name);
     join(user, of.workspace());
-    return jwtService.generateToken(user.getUsername());
+    return jwtService.generateToken(user.getUsername(), 0);
   }
 
   protected Answer get(String uri, String token) {

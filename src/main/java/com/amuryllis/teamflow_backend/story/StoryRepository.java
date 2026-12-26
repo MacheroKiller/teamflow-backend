@@ -32,15 +32,29 @@ public interface StoryRepository
       """)
   List<Story> findBacklog(Long projectId);
 
-  /** The ids of a column in order. Without a sprint, the ones of the backlog. */
+  /** The ids of a column in order, or of every column. Without a sprint, of the backlog. */
   @Query(
       """
       select s.id from Story s
-      where s.project.id = :projectId and s.status = :status and s.archivedAt is null
+      where s.project.id = :projectId and (:status is null or s.status = :status)
+        and s.archivedAt is null
         and (s.sprint.id = :sprintId or (:sprintId is null and s.sprint is null))
       order by s.position, s.id
       """)
   List<Long> findColumn(Long projectId, Long sprintId, StoryStatus status);
+
+  /**
+   * After the last one of a column, or of all of them. The positions can have gaps, so counting is
+   * not enough.
+   */
+  @Query(
+      """
+      select coalesce(max(s.position), -1) + 1 from Story s
+      where s.project.id = :projectId and (:status is null or s.status = :status)
+        and s.archivedAt is null
+        and (s.sprint.id = :sprintId or (:sprintId is null and s.sprint is null))
+      """)
+  int findNextPosition(Long projectId, Long sprintId, StoryStatus status);
 
   @Modifying
   @Query("update Story s set s.position = :position where s.id = :id and s.position <> :position")
@@ -54,14 +68,15 @@ public interface StoryRepository
       """)
   void setPlace(Long id, Sprint sprint, StoryStatus status, OffsetDateTime now);
 
-  /** The stories of a sprint for its report. The proposals do not count. */
+  /** Also the archived ones, which can come back. Not the ones of a finished sprint. */
   @Query(
       """
-      select s from Story s left join fetch s.assignee
-      where s.sprint.id = :sprintId and s.archivedAt is null and s.proposedBy is null
-      order by s.position, s.id
+      select s from Story s left join s.sprint sprint
+      where s.project.workspace.id = :workspaceId and s.assignee.id = :userId
+        and (sprint is null or sprint.status <> CLOSED)
+      order by s.id
       """)
-  List<Story> findSprintWithAssignees(Long sprintId);
+  List<Story> findAssigned(Long workspaceId, Long userId);
 
   /** What is left to accept of what an assistant proposed in one request. */
   @Query(

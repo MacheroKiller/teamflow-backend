@@ -15,7 +15,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Writes who changed what. Whoever changes a story calls it in the same transaction. */
+/**
+ * Writes who changed what. Whoever changes a story, a sprint or a project calls it in the same
+ * transaction.
+ */
 @Service
 public class ChangeLog {
 
@@ -53,8 +56,18 @@ public class ChangeLog {
 
   @Transactional(propagation = Propagation.MANDATORY)
   public void record(Author author, Story story, ChangeType type, List<FieldChange> fields) {
-    StoryChange change = changeRepository.save(new StoryChange(author, story, type, fields));
-    events.publishEvent(
-        new StoryChanged(change.getProjectId(), change.getId(), change.getStory().getId()));
+    save(new StoryChange(author, story, type, fields), story.getId());
+  }
+
+  /** What happens to a project or to one of its sprints, by its name. */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void record(
+      Author author, Long projectId, String subject, ChangeType type, List<FieldChange> fields) {
+    save(new StoryChange(author, projectId, subject, type, fields), null);
+  }
+
+  private void save(StoryChange change, Long storyId) {
+    changeRepository.save(change);
+    events.publishEvent(new StoryChanged(change.getProjectId(), change.getId(), storyId));
   }
 }

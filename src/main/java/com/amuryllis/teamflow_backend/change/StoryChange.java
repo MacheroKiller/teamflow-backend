@@ -12,7 +12,10 @@ import lombok.Getter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** One line of the history of a story. Only `undoneAt` changes after it is written. */
+/**
+ * One line of the history of a story, or of its project and its sprints. Only `undoneAt` changes
+ * after it is written.
+ */
 @Entity
 @Table(name = "story_changes")
 @Getter
@@ -25,9 +28,14 @@ public class StoryChange {
   @Column(name = "project_id", nullable = false)
   private Long projectId;
 
-  @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "story_id", nullable = false)
+  /** Null when what changed is the project or a sprint. */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "story_id")
   private Story story;
+
+  /** The name of the project or of the sprint that changed. Null when it is a story. */
+  @Column(length = 120)
+  private String subject;
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "author_id", nullable = false)
@@ -58,8 +66,18 @@ public class StoryChange {
   protected StoryChange() {}
 
   StoryChange(Author author, Story story, ChangeType type, List<FieldChange> fields) {
-    this.projectId = story.getProject().getId();
+    this(author, story.getProject().getId(), type, fields);
     this.story = story;
+  }
+
+  StoryChange(
+      Author author, Long projectId, String subject, ChangeType type, List<FieldChange> fields) {
+    this(author, projectId, type, fields);
+    this.subject = subject;
+  }
+
+  private StoryChange(Author author, Long projectId, ChangeType type, List<FieldChange> fields) {
+    this.projectId = projectId;
     this.author = author.user();
     this.token = author.token();
     this.batchId = author.batchId();
