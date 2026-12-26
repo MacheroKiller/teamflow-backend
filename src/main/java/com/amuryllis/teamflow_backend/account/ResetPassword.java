@@ -10,7 +10,7 @@ import java.util.Arrays;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 /**
- * For who forgot their password: there is no email to recover it. Whoever manages the server runs
+ * For who forgot their password and has no confirmed email. Whoever manages the server runs
  *
  * <pre>docker exec -it teamflow-backend java -jar app.jar reset-password USERNAME</pre>
  *
